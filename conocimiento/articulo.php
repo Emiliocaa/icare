@@ -12,6 +12,12 @@ $articulos = cargarArticulos();
 $articulo = null;
 $articulosRelacionados = [];
 $idSolicitado = $_GET['id'] ?? '';
+$urlVolver = $_GET['volver'] ?? '';
+
+// Solo permitir volver a un ancla de tarjeta válida del índice.
+if (!is_string($urlVolver) || !preg_match('/^index\.php#articulo-[a-z0-9-]+-\d+$/', $urlVolver)) {
+    $urlVolver = 'index.php';
+}
 
 
 // ==========================================
@@ -317,7 +323,7 @@ $tituloWeb = $tituloArticulo . ' | Icare Coaching';
 
                 <nav class="navegacion-articulo">
                     <a
-                        href="index.php"
+                        href="<?= $esc($urlVolver) ?>"
                         class="boton-volver"
                     >
                         Volver a Conocimiento

@@ -20,7 +20,7 @@ $anioActual = date('Y');
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="assets/css/estilos.css?v=<?= filemtime(__DIR__ . '/assets/css/estilos.css') ?>">
-    <meta name="keywords" content="rendimiento, liderazgo, personas, mejora continua, finanzas, estrategia, ia, productividad,">   
+    <meta name="keywords" content="rendimiento, liderazgo, personas, mejora continua, finanzas, estrategia, ia, productividad">   
 </head>
 
 <body>
@@ -32,22 +32,21 @@ $anioActual = date('Y');
     <main id="contenido">
         <section class="hero" id="inicio">
             <div class="container"> 
-                <p class="eyebrow">Personas · Liderazgo · Sistemas · Rentabilidad </p>
-                <h1>Transformamos la complejidad operativa en rentabilidad mediante la alineación de personas, tecnología y datos.</h1>
-                <p class="lead">Impulsamos el crecimiento de PYMES y Grandes Organizaciones a través de consultoría estratégica 360º y herramientas de control de gestión. Una visión integral respaldada por más de 25 años de trayectoria como CEO, Economista y experto en IA.</p>
-                <p class="pitch">En <strong>icare coaching</strong> unimos el rigor del análisis financiero con la psicología del alto rendimiento. Le invitamos a <strong>registrarse en nuestra plataforma</strong> para descubrir un ecosistema de herramientas avanzadas diseñadas para optimizar su productividad y liderar la transformación digital de su negocio.</p>
-                <div class="actions"><a class="button" href="#contacto">Agendar una Sesión Diagnóstica Estratégica</a><a class="button secondary" href="#servicios">Explorar servicios</a></div>
+                <p class="eyebrow">Personas · Tecnología · Datos · Rentabilidad </p>
+                <h1>Transformamos la complejidad operativa en rentabilidad alineando personas, tecnología y datos.</h1>
+                <p class="lead">Consultoría estratégica 360º para PYMES y grandes organizaciones. Unimos el rigor del análisis financiero con la psicología del alto rendimiento aplicado.</p>
+                <div class="actions"><a class="button" href="#contacto">Agendar una Sesión Diagnóstica Estratégica</a><a class="button secondary" href="#servicios">Conocer el método</a></div>
                 <div class="tags"><span>Más de 25 años de trayectoria</span><span>Valencia y online</span><span>Empresas y Profesionales</span></div>
             </div>
         </section>
         <section class="section" id="enfoque">
             <div class="container">
-                <p class="eyebrow">Mi enfoque</p>
+                <p class="eyebrow">Nuestro enfoque</p>
                 <h2>Liderazgo directivo, visión financiera, gestión humana y vanguardia tecnológica.</h2>
                 <div class="intro">
-                    <p>Hola, soy <strong>Emilio Casañ Arolas - Economista</strong>. A lo largo de más de 25 años de carrera profesional he liderado la dirección ejecutiva, financiera, operativa y personas en entornos industriales competitivos. Mi metodología une el rigor del análisis financiero con la psicología del alto rendimiento: un dato sin motivación es una cifra muerta, y una motivación sin datos es un esfuerzo sin rumbo.</p>
-                    <p>Sé por experiencia que los retos reales de las organizaciones no se limitan a las finanzas o la tecnología; abarcan de manera fundamental <strong>el compromiso del equipo y la eficiencia-eficacia de los sistemas</strong>. Ninguna tecnología o sistema ERP triunfa si el factor humano no está alineado y los procesos no están optimizados.</p>
-                    <p>A través de <strong>icare coaching, s.l.</strong>, le ofrecemos una ventaja competitiva única: la combinación de visión estratégica C-Level y el acceso a nuestra <strong>área privada de herramientas</strong>, donde podrá medir, analizar y escalar su negocio con precisión quirúrgica.</p>
+                    <p>En <strong>icare coaching</strong> contamos con profesionales con más de 25 años de trayectoria profesional, hemos liderado la dirección ejecutiva, financiera, operativa y personas en entornos industriales competitivos. Nuestra metodología une el rigor del análisis financiero con la psicología del alto rendimiento: un dato sin motivación es una cifra muerta, y una motivación sin datos es un esfuerzo sin rumbo.</p>
+                    <p>Los retos reales de las organizaciones no se limitan a las finanzas o a la tecnología; abarcan de manera fundamental <strong>el compromiso del equipo y la eficiencia-eficacia de los sistemas</strong>. Ninguna tecnología o sistema ERP triunfa si el factor humano no está alineado y los procesos no están optimizados.</p>
+                    <p>Por eso, desde <strong>icare coaching</strong> combinamos visión estratégica C-Level con asesoramiento en control de gestión contrastado: cuadros de mando, modelos de costes, planificación de producción y compras, y analítica aplicada. Desarrollamos herramientas concretas para medir, analizar y escalar su negocio con criterio y resultados verificables.</p>
                 </div>
                 <div class="grid one section-heading">
                     <article class="card"><span class="number">01 / PERSONAS</span>
@@ -59,12 +58,12 @@ $anioActual = date('Y');
                         <p>Integrar IA, automatizaciones y sistemas ERP/IT alineados con los objetivos de negocio y la productividad personal.</p>
                     </article>
                     <article class="card"><span class="number">03 / DATOS</span>
-                        <h3>Tecnología Útil y Aplicada Cultura Data-Driven &amp; Eficiente</h3>
+                        <h3>Cultura Data-Driven eficiente</h3>
                         <p>Transformar datos dispersos en KPIs e información estratégica útil para decidir con criterio.</p>
                     </article>
                     <article class="card"><span class="number">04 / RENTABILIDAD</span>
-                        <h3>La 4 / RENTABILIDAD es el resultado natural de tener a 1 / PERSONAS comprometidas, 2 / TECNOLOGIAS adecuadas y 3 / DATOS optimizados para la toma de decisiones.</h3>
-                        <p></p>
+                        <h3>Rentabilidad Sostenible</h3>
+                        <p>El resultado natural de personas comprometidas, tecnología adecuada y datos optimizados para decidir con criterio. No es el punto de partida: es la consecuencia de alinear los tres pilares anteriores.</p>
                     </article>
                 </div>
             </div>
@@ -140,22 +139,92 @@ $anioActual = date('Y');
         <section class="section" id="fortalezas">
             <div class="container">
                 <p class="eyebrow">Fortalezas y diferenciación</p>
-                <h2>Una visión integral. Un impacto práctico.</h2>
+                <h2>Una propuesta de valor, una visión integral, un impacto real.</h2>
                 <ol class="benefits">
-                    <li><strong>Visión Holística (Tecnología + Datos + Personas):</strong> Entendemos la cuenta de resultados, la analítica avanzada de datos y el motor fundamental del negocio: <strong>las personas y su motivación</strong>.</li>
-                    <li><strong>Experiencia Directiva Real:</strong> Transmitimos vivencias reales tras más de 25 años en la alta dirección, gestión de crisis, reorganización de plantillas y expansión.</li>
-                    <li><strong>Cultura Data-Driven Accesible:</strong> Traducimos conceptos técnicos y métricas analíticas a un lenguaje directivo y claro.</li>
-                    <li><strong>Capacitación e Inspiración Práctica:</strong> Formaciones y talleres con dinámicas participativas que generan cambios de actitud tangibles desde el primer día.</li>
-                    <li><strong>Inteligencia Artificial y Eficiencia:</strong> Integración de herramientas de vanguardia para ahorrar tiempo gerencial y permitir que las personas se concentren en tareas de alto valor.</li>
                     <li class="accordion">
-                        <details>
+                        <details name="fortalezas">
                             <summary>
-                                <strong>Inteligencia Artificial aplicada:</strong>
+                                <p><strong>Visión Holística (Personas + Tecnología + Datos): </strong> Entendemos la importancia del equilibrio...</p>
                                 <span class="accordion_icon" aria-hidden="true"></span>
                             </summary>
                             <div class="accordion_body">
                                 <div class="accordion_inner">
-                                    Integración de herramientas de vanguardia para ahorrar tiempo gerencial y permitir que las personas se concentren en tareas de alto valor.
+                                    Entendemos que la consecución de los objetivos estratégicos de la Dirección y de los propósitos existenciales de la organización —y, por extensión, los resultados— solo pueden alcanzarse y superarse cuando convergen tres palancas fundamentales: personas involucradas y motivadas, una mentalidad grupal orientada a la mejora continua, una tecnología adecuada y una analítica avanzada de datos que permita validar y confirmar los avances realizados. Este enfoque sistémico evita intervenciones parciales y garantiza que la transformación sea sostenible en el tiempo.
+                                </div>
+                            </div>
+                        </details>
+                    </li>
+                    <li class="accordion">
+                        <details name="fortalezas">
+                            <summary>
+                                <p><strong>Experiencia Directiva Real:</strong> Más de 25 años en la alta dirección, convertidos en criterio práctico.</p>
+                                <span class="accordion_icon" aria-hidden="true"></span>
+                            </summary>
+                            <div class="accordion_body">
+                                <div class="accordion_inner">
+                                   Hemos atravesado pandemias, guerras, crisis financieras, inflación, escasez de materias primas, competencia desleal, relevos generacionales y obsolescencia tecnológica. También hemos gestionado los retos internos: datos dispersos y poco fiables, descontrol financiero, ausencia de control de costes, mermas y stocks. Esa experiencia nos ha entrenado para <strong>anticipar escenarios, priorizar con criterio y actuar antes de que el problema explote</strong>. Aportamos una visión independiente que permite tomar conciencia de la situación actual y actuar en tiempo oportuno, sin sustituir al equipo interno: complementándolo.
+                                </div>
+                            </div>
+                        </details>
+                    </li>
+                    <li class="accordion">
+                        <details name="fortalezas">
+                            <summary>
+                                <p><strong>Cultura Data-Driven Accesible:</strong> Traducimos conceptos técnicos y métricas analíticas a un lenguaje directivo y claro.</p>
+                                <span class="accordion_icon" aria-hidden="true"></span>
+                            </summary>
+                            <div class="accordion_body">
+                                <div class="accordion_inner">
+                                   Traducimos conceptos técnicos y métricas analíticas a un lenguaje directivo y claro, eliminando la brecha entre los equipos técnicos y la alta dirección. Facilitamos que las decisiones estratégicas se fundamenten en datos comprensibles y accionables, sin requerir conocimientos especializados en estadística o programación, y promovemos una cultura en la que el dato se convierte en un activo transversal para toda la organización.
+                                </div>
+                            </div>
+                        </details>
+                    </li>
+                    <li class="accordion">
+                        <details name="fortalezas">
+                            <summary>
+                                <p><strong>Dato Único y Trazabilidad End-to-End:</strong> Un solo dato, una sola verdad, desde el pedido de venta hasta el cliente.</p>
+                                <span class="accordion_icon" aria-hidden="true"></span>
+                            </summary>
+                            <div class="accordion_body">
+                                <div class="accordion_inner">
+                                    <p>La dispersión del dato —entre ERP, MES, hojas de cálculo, laboratorio, compras y planificación— es una de las principales fuentes de ineficiencia, sobrecoste y pérdida de trazabilidad en las organizaciones. Por eso trabajamos para que exista una <strong>fuente única de verdad</strong> que acompañe a todo el ciclo operativo: desde que se registra un pedido de venta hasta la entrega final, pasando por cada eslabón intermedio.</p>
+
+                                    <p>Un dato único y gobernado permite, entre otras cosas:</p>
+
+                                    <p>— <strong>Planificación de producción y compras</strong> alineada con la demanda real y con la capacidad disponible.</p>
+                                    <p>— <strong>Control de calidad en laboratorio</strong> con trazabilidad completa de lotes y resultados.</p>
+                                    <p>— <strong>Control de obsolescencia de componentes del escandallo</strong>, anticipando sustituciones y evitando paradas.</p>
+                                    <p>— <strong>Gestión de cambios regulatorios y de informes</strong> con datos consistentes y auditables.</p>
+                                    <p>— <strong>Control de caducados</strong> y de mermas, reduciendo pérdidas y riesgos.</p>
+
+                                    <p>No se trata de sustituir necesariamente los sistemas existentes, sino de <strong>integrarlos, gobernarlos y garantizar que el dato fluya íntegro, consistente y trazable</strong> a lo largo de toda la cadena de valor. Es la base sobre la que se sostienen la analítica avanzada, la IA aplicada y cualquier decisión directiva informada.</p>
+                                </div>
+                            </div>
+                        </details>
+                    </li>
+                    <li class="accordion">
+                        <details name="fortalezas">
+                            <summary>
+                                <p><strong>Capacitación e Inspiración Práctica:</strong> Dinámicas participativas que generan cambios de actitud tangibles desde el primer día.</p>
+                                <span class="accordion_icon" aria-hidden="true"></span>
+                            </summary>
+                            <div class="accordion_body">
+                                <div class="accordion_inner">
+                                  Diseñamos formaciones y talleres con dinámicas participativas orientadas al aprendizaje experiencial, generando cambios de actitud tangibles desde el primer día. Superamos el modelo formativo tradicional para impulsar una verdadera movilización cultural hacia nuevas formas de trabajo —ágiles, data-driven y centradas en la mejora continua—, con impacto visible en el comportamiento de los equipos y no solo en el conocimiento teórico.
+                                </div>
+                            </div>
+                        </details>
+                    </li>
+                    <li class="accordion">
+                        <details name="fortalezas">
+                            <summary>
+                                <p><strong>Inteligencia Artificial aplicada:</strong> Integración de herramientas de vanguardia...</p>
+                                <span class="accordion_icon" aria-hidden="true"></span>
+                            </summary>
+                            <div class="accordion_body">
+                                <div class="accordion_inner">
+                                   Integramos herramientas de vanguardia para ahorrar tiempo gerencial y liberar a las personas de tareas de bajo valor, permitiéndoles concentrarse en actividades de alto impacto. Adoptamos la IA de forma pragmática, como medio y no como fin, priorizando la productividad, la eficiencia operativa y la reasignación del talento humano hacia tareas estratégicas, sin deshumanizar la organización.
                                 </div>
                             </div>
                         </details>
@@ -166,7 +235,7 @@ $anioActual = date('Y');
         </section>
         <section class="section tinted" id="experiencia">
             <div class="container">
-                <p class="eyebrow">Experiencia y trayectoria</p>
+                <p class="eyebrow">Trayectoria</p>
                 <h2>Experiencia que conecta estrategia y ejecución.</h2>
                 <div class="grid two">
                     <article class="card">
@@ -175,15 +244,52 @@ $anioActual = date('Y');
                     </article>
                     <article class="card">
                         <h3>Capacitación y Cambio Cultural</h3>
-                        <p>Coordinación de procesos de cambio e implantación de nuevas metodologías operativas incentivando la participación activa del personal.</p>
+                        <p>Coordinación de procesos de cambio e implantación de nuevas metodologías operativas basadas en la Mejora Continua, incentivando la participación activa del personal.</p>
                     </article>
                     <article class="card">
                         <h3>Transformación Digital y ERP</h3>
-                        <p>Liderazgo e implantación integral del ERP ABAS en 9 meses para toda la organización, unificando procesos y mejorando el clima de colaboración interna.</p>
+                        <p>Liderazgo y acompañamiento en la implantación integral de sistemas ERP, unificando y automatizando procesos y mejorando el clima de colaboración interna.</p>
                     </article>
                     <article class="card">
                         <h3>Control de Gestión y Analítica</h3>
-                        <p>Creación de modelos de reporting estratégico para Consejos de Administración orientados a decisiones basadas en datos e indicadores fiables.</p>
+                        <p>Creación de modelos de reporting estratégico para Consejos de Administración orientados a decisiones basadas en datos e indicadores fiables: planificación de la producción, planificación de compras, gestión de personas, control y optimización de existencias, control de calidad en procesos y un largo etcétera.</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+        <section class="section tinted" id="casos">
+            <div class="container">
+                <p class="eyebrow">Casos y Resultados</p>
+                <h2>Experiencia aplicada, resultados medibles.</h2>
+                <p class="intro">Algunos ejemplos representativos del tipo de trabajo que realizamos. Por confidencialidad, omitimos nombres y datos identificativos; los escenarios son representativos de nuestro ámbito de actuación.</p>
+                <div class="grid two">
+                    <article class="card">
+                        <span class="number">01 / INDUSTRIA</span>
+                        <h3>Reorganización de planificación y compras</h3>
+                        <p><strong>Contexto:</strong> empresa industrial de 120 empleados con descoordinación entre producción, compras y almacén.</p>
+                        <p><strong>Intervención:</strong> rediseño del flujo de planificación, unificación del dato de existencias y criterios FIFO, y cuadro de mando de cumplimiento de plazos.</p>
+                        <p><strong>Resultado:</strong> reducción del 16% en stock inmovilizado y mejora del cumplimiento de entregas a tiempo en un 99%.</p>
+                    </article>
+                    <article class="card">
+                        <span class="number">02 / INDUSTRIA</span>
+                        <h3>Control de mermas y caducados</h3>
+                        <p><strong>Contexto:</strong> empresa industrial con pérdidas recurrentes por caducidad y falta de trazabilidad de lotes.</p>
+                        <p><strong>Intervención:</strong> implantación de control de caducados, trazabilidad de lote en laboratorio y reporting semanal de mermas por línea.</p>
+                        <p><strong>Resultado:</strong> reducción del 95% en mermas por caducidad de lotes.</p>
+                    </article>
+                    <article class="card">
+                        <span class="number">03 / INDUSTRIA</span>
+                        <h3>Implantación de ERP y cambio cultural</h3>
+                        <p><strong>Contexto:</strong> empresa industrial con datos dispersos en hojas de cálculo y resistencia interna al cambio.</p>
+                        <p><strong>Intervención:</strong> acompañamiento en la implantación de ERP, formación por roles y talleres de adopción con dinámicas participativas.</p>
+                        <p><strong>Resultado:</strong> unificación del dato en un único sistema y adopción efectiva por el 100% de la plantilla en 9 meses.</p>
+                    </article>
+                    <article class="card">
+                        <span class="number">04 / DIRECCIÓN</span>
+                        <h3>Reporting estratégico para Consejo</h3>
+                        <p><strong>Contexto:</strong> dirección general sin visibilidad consolidada de rentabilidad por línea de producto y canal.</p>
+                        <p><strong>Intervención:</strong> diseño de modelo de costes y cuadro de mando ejecutivo con KPIs por cliente, producto y canal.</p>
+                        <p><strong>Resultado:</strong> decisiones de precios y mix de producto basadas en datos, con mejora del margen bruto en dos líneas clave.</p>
                     </article>
                 </div>
             </div>
@@ -193,7 +299,7 @@ $anioActual = date('Y');
                 <div>
                     <p class="eyebrow">Contacto</p>
                     <h2>¿Hablamos de impulsar tus equipos y digitalizar tu negocio?</h2>
-                    <p>Cuéntame qué necesitas y preparemos una sesión diagnóstica estratégica.</p>
+                    <p>Cuéntanos qué necesitas y preparemos una sesión diagnóstica estratégica.</p>
                     <div class="contact-links">
                         <div class="contact-item">
                             <svg class="contact-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
@@ -217,7 +323,7 @@ $anioActual = date('Y');
                         </div>
                     </div>
                 </div>
-                <form id="contact-form">
+                <form id="contact-form" action="../controladores/contacto.php" method="POST">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
                     <p class="note">Los campos marcados con * son obligatorios.</p>
                     <div class="fields">
@@ -232,17 +338,18 @@ $anioActual = date('Y');
                         <div class="field"><label for="cargo">Cargo</label><input id="cargo" name="cargo" autocomplete="organization-title" maxlength="150"></div>
                         <div class="field"><label for="servicio">Servicio de Interés *</label><select id="servicio" name="servicio" required>
                                 <option value="">Selecciona un servicio</option>
-                                <option>Coaching</option>
-                                <option>Formación</option>
-                                <option>Datos</option>
+                                <option>Coaching gerencial y dirección</option>
+                                <option>Formación y equipos</option>
+                                <option>Datos, reporting y BI</option>
                                 <option>IA</option>
+                                <option>Coaching individual</option>
                             </select></div>
                         <div class="field full"><label for="telefono">Teléfono de contacto</label><input id="telefono" name="telefono" type="tel" autocomplete="tel" maxlength="40"></div>
                         <div class="field full"><label for="mensaje">Mensaje *</label><textarea id="mensaje" name="mensaje" rows="5" required maxlength="4000"></textarea></div>
                     </div>
                     <p class="note">Este formulario abrirá Gmail con un borrador del mensaje. Inicia sesión si te lo solicita, revísalo y envíalo desde allí. No se envía automáticamente.</p>
                     <button class="button" type="submit">Preparar correo de contacto</button>
-                    <p class="note" id="form-status" role="status"></p>
+                    <p class="note success" id="form-status" role="status" aria-live="polite" hidden>La información del formulario se ha enviado y guardado correctamente. Para completar el contacto, abre el borrador de Gmail, revísalo y envíalo.</p>
                     <p id="correo-alternativo" hidden>
                         <a id="abrir-correo" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=ecarolas%40gmail.com" target="_blank" rel="noopener noreferrer" aria-label="Abrir el correo preparado en Gmail (se abre en una pestaña nueva)">Abrir el correo preparado en Gmail</a>
                     </p>
@@ -251,7 +358,7 @@ $anioActual = date('Y');
                         <a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=ecarolas%40gmail.com" target="_blank" rel="noopener noreferrer" aria-label="Escribir a ecarolas@gmail.com en Gmail (se abre en una pestaña nueva)">ecarolas@gmail.com</a>.
                     </p>
                     <noscript>
-                        <p>JavaScript está desactivado. Utiliza el enlace de correo anterior para contactar.</p>
+                        <p>Si tu navegador no admite JavaScript, el formulario se enviará directamente y te contactaremos por email.</p>
                     </noscript>
                 </form>
             </div>
@@ -265,6 +372,7 @@ $anioActual = date('Y');
     <script>
             const formulario = document.getElementById('contact-form');
             const estado = document.getElementById('form-status');
+            const mensajeExito = estado.textContent;
             const alternativa = document.getElementById('correo-alternativo');
             const enlaceCorreo = document.getElementById('abrir-correo');
 
@@ -280,12 +388,14 @@ $anioActual = date('Y');
                     const data = new FormData(this);
                     const botonEnviar = this.querySelector('button[type="submit"]');
                     botonEnviar.disabled = true;
+                    estado.classList.remove('success');
+                    estado.hidden = false;
                     estado.textContent = 'Guardando los datos del contacto...';
                     alternativa.hidden = true;
 
                     try {
-                        const respuesta = await fetch('../controladores/contacto.php', {
-                            method: 'POST',
+                        const respuesta = await fetch(this.action, {
+                            method: this.method,
                             headers: { 'Accept': 'application/json' },
                             body: data
                         });
@@ -339,18 +449,13 @@ $anioActual = date('Y');
                     enlaceCorreo.href = gmailUrl;
                     alternativa.hidden = false;
 
-                    // Informa sin afirmar que el mensaje se haya enviado.
-                    estado.textContent =
-                        'Los datos se han guardado y se ha preparado el correo. Si Gmail no se abre, ' +
-                        'pulsa «Abrir el correo preparado en Gmail». ' +
-                        'Revisa el borrador y envíalo desde Gmail. ' +
-                        'Todavía no se ha enviado.';
-
                     formulario.reset();
+                    estado.classList.add('success');
+                    estado.textContent = mensajeExito;
                     botonEnviar.disabled = false;
 
                     // Abre Gmail directamente, sin depender de un gestor mailto del sistema.
-                    window.location.assign(gmailUrl);
+                    //window.location.assign(gmailUrl);
                 });
             }
      </script>

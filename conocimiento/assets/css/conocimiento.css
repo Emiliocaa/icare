@@ -9,7 +9,7 @@
     to top,
     transparent 0%,
     var(--verde-suave) 20%,
-    var(--verde-suave) 70%,
+    var(--verde-suave) 60%,
     transparent 100%
   ),
 
@@ -17,7 +17,7 @@
     to bottom,
     transparent 0%,
     var(--verde-suave) 20%,
-    var(--verde-suave) 90%,
+    var(--verde-suave) 80%,
     transparent 100%
   );
 }
@@ -248,6 +248,7 @@
     display: flex;
     flex: 1;
     flex-direction: column;
+    box-shadow: 0.313rem 0.313rem 1.138rem rgba(0, 0, 0, 0.30);
     padding: 0.9375rem;
 
 }

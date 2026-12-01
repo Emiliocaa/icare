@@ -192,6 +192,8 @@ foreach ($articulos as $articulo) {
                                             // Identificador único para cada tarjeta.
 
                                             $idTarjeta = 'articulo-' . $clave . '-' . $indice;
+                                            $urlArticulo = 'articulo.php?id=' . rawurlencode((string) $id)
+                                                . '&volver=' . rawurlencode('index.php#' . $idTarjeta);
 
                                             ?>
                                             <article
@@ -201,7 +203,7 @@ foreach ($articulos as $articulo) {
                                                 <!-- IMAGEN -->
 
                                                 <a
-                                                    href="articulo.php?id=<?= rawurlencode((string) $id) ?>"
+                                                    href="<?= htmlspecialchars($urlArticulo, ENT_QUOTES, 'UTF-8') ?>"
                                                     class="enlace-imagen"
                                                     aria-label="Leer <?= htmlspecialchars($tituloArticulo, ENT_QUOTES, 'UTF-8') ?>"
                                                 >
@@ -223,7 +225,7 @@ foreach ($articulos as $articulo) {
 
                                                     <h3>
 
-                                                        <a href="articulo.php?id=<?= rawurlencode((string) $id) ?>">
+                                                        <a href="<?= htmlspecialchars($urlArticulo, ENT_QUOTES, 'UTF-8') ?>">
 
                                                             <?= htmlspecialchars($tituloArticulo, ENT_QUOTES, 'UTF-8') ?>
                                                         </a>
@@ -251,7 +253,7 @@ foreach ($articulos as $articulo) {
                                                     <!-- ENLACE AL ARTÍCULO -->
 
                                                     <a
-                                                        href="articulo.php?id=<?= rawurlencode((string) $id) ?>"
+                                                        href="<?= htmlspecialchars($urlArticulo, ENT_QUOTES, 'UTF-8') ?>"
                                                         class="leer-articulo"
                                                     >
                                                         Leer artículo

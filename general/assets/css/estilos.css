@@ -105,7 +105,7 @@ h2,
 h3,
 h4 {
     color: var(--texto);
-    line-height: 1.18;
+    line-height: 1.1;
     letter-spacing: -0.035em;
     text-wrap:balance;/*Permite que el navegador distribuya el texto de manera más uniforme
      entre las líneas, evitando que queden líneas muy cortas o largas.*/
@@ -117,7 +117,7 @@ h1 {
 }
 
 h2 {
-    margin: var(--espacio-3) 0 var(--espacio-5);
+    margin: var(--espacio-4) 0 var(--espacio-6);
     font-size: clamp(1.81rem, 3.5vw, 2.688rem);
     transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -632,13 +632,12 @@ section.section {
     border-radius: 0.75rem;
     background: var(--superficie);
     counter-increment: benefit;
-    box-shadow: 0 0.19rem 0.63rem rgba(0, 0, 0, 0.10);
+    box-shadow: 0.313rem 0.313rem 1.138rem rgba(0, 0, 0, 0.30);
     transition: all 0.3s ease;
 }
 
 .benefits li:hover {
     transform: translateY(-0.19rem);
-    box-shadow: 0 0.38rem 0.94rem rgba(0, 0, 0, 0.15);
 }
 
 .benefits li::before {
@@ -650,20 +649,27 @@ section.section {
 
 /* Acordeón de fortalezas */
 
-summary, ol {
+/*<summary> por defecto muestra un triángulo (marcador) a la izquierda. Aquí se lo quitamos.*/
+.accordion summary {
+    min-height: 2.75rem;
+    padding:var(--espacio-2) var(--espacio-3);
     list-style: none;
 }
 
+/*display: grid con dos columnas: 2.5rem (una columna estrecha para un icono/decoración) y minmax(0, 1fr) (el contenido, que puede encogerse).
+minmax(0, 1fr) es clave: evita que la columna crezca por contenido largo (el clásico problema de 1fr con contenido que no se parte).
+position: relative: necesario para que los ::before con position: absolute se posicionen respecto a este contenedor.
+overflow: hidden: recorta lo que se salga de las esquinas redondeadas (importante con la barra lateral animada).*/
 .accordion {
-    display: grid;
-    grid-template-columns: 2.5rem minmax(0, 1fr);
-    column-gap: var(--espacio-3);
     position: relative;
-    background: var(--superficie);
+    display: grid;
+    grid-template-columns: 2.0rem minmax(0, 1fr);
+    column-gap: var(--espacio-1);
+    overflow: hidden;
     border: 1px solid var(--borde);
     border-radius: 0.75rem;
-    overflow: hidden;
-    box-shadow: 0 0.375rem 0.9375rem rgba(0, 0, 0, 0.15);
+    background: var(--superficie);
+    box-shadow: 0 0.375rem 0.9375rem rgb(0 0 0 / 15%);
 }
 
 .accordion::before {
@@ -672,19 +678,20 @@ summary, ol {
 }
 
 .accordion details {
+    position: relative;
     grid-column: 2;
     min-width: 0;
 }
 
 .accordion details::before {
-    content: "";
-    position:absolute;
+    position: absolute;
     inset: 0 auto 0 0;
     width: 0.25rem;
-    background-image: linear-gradient(to bottom, var(--verde), var(--verde-suave));
+    background: linear-gradient(to bottom, var(--verde), var(--verde-suave));
+    content: "";
     transform: scaleY(0);
     transform-origin: top;
-    transition: transform 0.4s ease;
+    transition: transform 0.25s ease;
 }
 
 .accordion details[open]::before {
@@ -693,19 +700,26 @@ summary, ol {
 
 .accordion summary {
     display: flex;
+    min-height: 4.5rem;
     align-items: center;
     justify-content: space-between;
-    gap: var(--espacio-4);
-    cursor:pointer;
+    gap: var(--espacio-2);
+    padding: var(--espacio-2) var(--espacio-3);
+    cursor: pointer;
 }
 
 .accordion summary::-webkit-details-marker {
     display: none;
 }
 
+.accordion summary::marker {
+    content: "";
+}
+
 .accordion summary:focus-visible {
     outline: 0.1875rem solid var(--verde);
-    outline-offset: 0.1875rem;
+    outline-offset: -0.25rem;
+    border-radius: 0.5rem;
 }
 
 .accordion_icon {
@@ -715,6 +729,8 @@ summary, ol {
     height: 1.125rem;
 }
 
+/*Dos barras horizontales superpuestas, centradas verticalmente (top: 50% + translateY(-50%)).
+Forman la línea horizontal del "+".*/
 .accordion_icon::before,
 .accordion_icon::after {
     content: "";
@@ -722,16 +738,18 @@ summary, ol {
     top: 50%;
     left: 0;
     width: 1.125rem;
-    height: 1.5px;
+    height: 0.094rem;
     background-color: var(--verde);
     transform: translateY(-50%);
-    transition: transform 0.3s ease-in, background-color 0.3s ease-in;
+    transition: transform 0.25s ease, background-color 0.25s ease;
 }
 
+/*La segunda barra se rota 90° → forma la vertical del "+". Juntas: un +.*/
 .accordion_icon::after {
     transform: translateY(-50%) rotate(90deg);
 }
 
+/*La barra rotada (::after) vuelve a 0deg → se superpone con la otra → queda solo una línea horizontal = −.*/
 .accordion details[open] .accordion_icon::before,
 .accordion details[open] .accordion_icon::after {
     background-color: var(--verde-oscuro);
@@ -741,13 +759,18 @@ summary, ol {
     transform: translateY(-50%);
 }
 
+/*Un grid de una sola fila con 0fr → la fila mide 0.
+Al abrir, 1fr → la fila toma su altura natural.
+grid-template-rows sí es animable entre fracciones, a diferencia de height: auto.
+cubic-bezier(0.16, 1, 0.3, 1) es un easing tipo "ease-out expo", sensación suave y rápida al inicio.*/
 .accordion_body {
     display: grid;
     grid-template-rows: 0fr;
+    min-width: 0;
     opacity: 0;
     transition:
-        grid-template-rows 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-        opacity 0.3s ease;
+        grid-template-rows 0.25s ease,
+        opacity 0.2s ease;
 }
 
 .accordion details[open] .accordion_body {
@@ -758,11 +781,19 @@ summary, ol {
 .accordion_inner {
     min-height: 0;
     overflow: hidden;
-    transition: padding 0.25s ease;
+    padding: 0 var(--espacio-2);
 }
 
 .accordion details[open] .accordion_inner {
-    padding-top: var(--espacio-3);
+    padding-bottom: var(--espacio-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .accordion details::before,
+    .accordion summary *,
+    .accordion_body {
+        transition: none;
+    }
 }
 
 /* ========================================
@@ -807,7 +838,7 @@ summary, ol {
     border: 1px solid var(--borde);
     border-radius: var(--radio-grande);
     background: var(--superficie);
-    box-shadow: 0 0.1875rem 0.625rem rgba(0, 0, 0, 0.10);
+    box-shadow: 0.313rem 0.313rem 1.138rem rgba(0, 0, 0, 0.30);
     transition: all 0.3s ease;
 }
 
@@ -862,6 +893,15 @@ summary, ol {
 .note {
     color: var(--texto-secundario);
     font-size: 0.8125rem;
+}
+
+.note.success {
+    margin-top: 1rem;
+    padding: 0.875rem 1rem;
+    color: #155724;
+    background: #e8f5e9;
+    border: 1px solid #a5d6a7;
+    border-radius: 0.5rem;
 }
 
 /* ========================================

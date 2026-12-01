@@ -63,7 +63,13 @@ if (
     || $datos['servicio'] === ''
     || $datos['mensaje'] === ''
     || !in_array($datos['perfil'], ['Empresa', 'Particular'], true)
-    || !in_array($datos['servicio'], ['Coaching', 'Formación', 'Datos', 'IA'], true)
+    || !in_array($datos['servicio'], [
+        'Coaching gerencial y dirección',
+        'Formación y equipos',
+        'Datos, reporting y BI',
+        'IA',
+        'Coaching individual',
+    ], true)
 ) {
     $responder(400, [
         'success' => false,
