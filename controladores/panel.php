@@ -32,6 +32,25 @@ try {
     if ($acceso) {
         $panelEsAdministrador = $acceso['account_role'] === 'administrador';
 
+        if (!$panelEsAdministrador) {
+            $moduloAccesoConsulta = $conn->prepare(
+                'SELECT 1
+                FROM usuario_modulos um
+                INNER JOIN modulos m ON m.id = um.modulo_id
+                WHERE um.user_id = :user_id
+                    AND um.activo = TRUE
+                    AND m.activo = TRUE
+                LIMIT 1'
+            );
+            $moduloAccesoConsulta->execute([
+                'user_id' => $_SESSION['user_id'],
+            ]);
+            if (!$moduloAccesoConsulta->fetchColumn()) {
+                http_response_code(403);
+                exit('Tu cuenta no tiene acceso a este módulo.');
+            }
+        }
+
         if ($panelEsAdministrador) {
             $empresasConsulta = $conn->query(
                 'SELECT id, nombre
@@ -74,6 +93,76 @@ $panelUser = [
     'id_role' => (int) $acceso['id_role'],
     'role' => $acceso['account_role'],
 ];
+
+if ($panelEsAdministrador) {
+    $modulosConsulta = $conn->query(
+        'SELECT id, codigo, nombre, descripcion
+        FROM modulos
+        WHERE activo = TRUE
+        ORDER BY orden, nombre, id'
+    );
+} else {
+    $modulosConsulta = $conn->prepare(
+        'SELECT m.id, m.codigo, m.nombre, m.descripcion
+        FROM usuario_modulos um
+        INNER JOIN modulos m ON m.id = um.modulo_id
+        WHERE um.user_id = :user_id
+            AND um.activo = TRUE
+            AND m.activo = TRUE
+        ORDER BY m.orden, m.nombre, m.id'
+    );
+    $modulosConsulta->execute(['user_id' => $panelUser['id']]);
+}
+$panelModulos = $modulosConsulta->fetchAll();
+$moduloSolicitado = $_GET['modulo'] ?? null;
+if ($moduloSolicitado !== null) {
+    $moduloSolicitadoId = filter_var($moduloSolicitado, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $moduloAutorizado = null;
+    foreach ($panelModulos as $moduloDisponible) {
+        if ($moduloSolicitadoId !== false && (int) $moduloDisponible['id'] === $moduloSolicitadoId) {
+            $moduloAutorizado = $moduloDisponible;
+            break;
+        }
+    }
+    if ($moduloAutorizado === null) {
+        http_response_code(403);
+        exit('No tienes acceso al módulo seleccionado.');
+    }
+    $_SESSION['modulo_id'] = (int) $moduloAutorizado['id'];
+}
+
+$moduloSesionId = filter_var($_SESSION['modulo_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$panelModulo = null;
+foreach ($panelModulos as $moduloDisponible) {
+    if ($moduloSesionId !== false && (int) $moduloDisponible['id'] === $moduloSesionId) {
+        $panelModulo = $moduloDisponible;
+        break;
+    }
+}
+if ($panelModulo === null && $panelModulos) {
+    $panelModulo = $panelModulos[0];
+    $_SESSION['modulo_id'] = (int) $panelModulo['id'];
+}
+$panelElementos = [];
+$panelPuedeGestionarAutorizaciones = false;
+if ($panelModulo) {
+    $elementosConsulta = $conn->prepare(
+        'SELECT ep.codigo, ep.nombre
+        FROM modulo_elementos me
+        INNER JOIN elementos_panel ep ON ep.id = me.elemento_id
+        WHERE me.modulo_id = :modulo_id AND ep.activo = TRUE
+        ORDER BY me.orden, ep.nombre'
+    );
+    $elementosConsulta->execute(['modulo_id' => (int) $panelModulo['id']]);
+    $panelElementos = $elementosConsulta->fetchAll();
+    foreach ($panelElementos as $elementoPanel) {
+        if ($elementoPanel['codigo'] === 'autorizaciones') {
+            $panelPuedeGestionarAutorizaciones = true;
+            break;
+        }
+    }
+}
+$panelPuedeGestionarAutorizaciones = $panelEsAdministrador && $panelPuedeGestionarAutorizaciones;
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));

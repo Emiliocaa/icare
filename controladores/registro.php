@@ -65,6 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             require_once dirname(__DIR__) . '/general/bdd/conexion.php';
 
             $passwordHash = password_hash($passwordIntroducida, PASSWORD_DEFAULT);
+            $conn->beginTransaction();
             $consulta = $conn->prepare(
                 'INSERT INTO users (name, surnames, email, password, activo)
                 VALUES (:name, :surnames, :email, :password, FALSE)'
@@ -76,11 +77,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'password' => $passwordHash,
             ]);
 
+            $userId = (int) $conn->lastInsertId();
+            $moduloConsulta = $conn->prepare(
+                'SELECT id FROM modulos WHERE codigo = :codigo AND activo = TRUE LIMIT 1'
+            );
+            $moduloConsulta->execute(['codigo' => 'panel_icare']);
+            $moduloId = $moduloConsulta->fetchColumn();
+            if (!$moduloId) {
+                throw new PDOException('No existe el modulo inicial. Ejecuta la migracion de autorizacion.');
+            }
+
+            $asignarModulo = $conn->prepare(
+                'INSERT INTO usuario_modulos (user_id, modulo_id, rol, activo)
+                VALUES (:user_id, :modulo_id, :rol, TRUE)'
+            );
+            $asignarModulo->execute([
+                'user_id' => $userId,
+                'modulo_id' => (int) $moduloId,
+                'rol' => 'editor',
+            ]);
+
+            $permisosIniciales = $conn->prepare(
+                "INSERT INTO usuario_tabla_permisos
+                    (user_id, tabla_id, puede_leer, puede_crear, puede_editar, puede_eliminar)
+                SELECT :user_id, id, TRUE, FALSE,
+                    codigo IN ('users', 'tasks', 'contact_requests'), FALSE
+                FROM tablas_panel
+                WHERE codigo IN ('users', 'empresas', 'usuario_empresa', 'role', 'activaciones', 'tasks', 'contact_requests', 'departamentos', 'task_boards', 'task_lists', 'task_board_members', 'task_shared_users')"
+            );
+            $permisosIniciales->execute(['user_id' => $userId]);
+
+            $conn->commit();
+
             $_SESSION['registro_correcto'] = true;
             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
             header('Location: registro.php', true, 303);
             exit;
         } catch (PDOException $error) {
+            if (isset($conn) && $conn->inTransaction()) {
+                $conn->rollBack();
+            }
             error_log('Error durante el registro: ' . $error->getMessage());
             $codigoMysql = $error->errorInfo[1] ?? null;
             $errores[] = (int) $codigoMysql === 1062

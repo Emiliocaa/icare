@@ -330,7 +330,7 @@ $tituloWeb = $tituloArticulo . ' | Icare Coaching';
                     </a>
 
                     <a
-                        href="../general/index.php"
+                        href="../index.php"
                         class="enlace-inicio"
                     >
                         Página principal

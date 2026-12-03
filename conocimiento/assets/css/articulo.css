@@ -244,8 +244,9 @@
 }
 
 .tabla-articulo {
-    width: 100%;
-    min-width: 34rem;
+    width: max-content;
+    min-width: 100%;
+    table-layout: auto;
     border-collapse: collapse;
     color: var(--texto);
     font-size: 0.875em;
@@ -255,10 +256,17 @@
 
 .tabla-articulo th,
 .tabla-articulo td {
-    padding: 13px 16px;
+    max-width: 28rem;
+    padding: 0.3rem 0.55rem;
     border-bottom: 1px solid #e7ece8;
+    border-right: 1px solid #e6ece8;
     vertical-align: top;
     overflow-wrap: anywhere;
+}
+
+.tabla-articulo th:last-child,
+.tabla-articulo td:last-child {
+    border-right: 0;
 }
 
 .tabla-articulo th {

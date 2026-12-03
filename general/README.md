@@ -191,9 +191,21 @@ Actualiza este documento cuando cambien el stack, los requisitos, los pasos para
 
 ## ERRORES VS FUNCIONALIDADES PENDIENTES POR CORREGIR
 
-7. Montar un sistema de seguridad para la aplicación.
-8.AÑADIR COOKIS , REQUERIMIENTO LEGAL, VER DE IMPLEMENTAR LOCALHOST SI FUESE NECESARIO, O AUNQUE SIRVA PARA PROBAR.
-14. Implementar recuperación de contraseña y envío de correo (propuesta en `general/loginolvidado.md`).
+1. Endurecer la configuración de producción.
+   La conexión local usa root sin contraseña en [conexion.php](/C:/xampp/htdocs/proyectos/icare/general/bdd/conexion.php). Para desplegar, usaría un usuario MySQL con permisos mínimos y configuración separada del código. También centralizaría la configuración de sesión para activar HttpOnly, Secure bajo HTTPS y SameSite.
+2. Completar el ciclo de cuenta.
+   El registro crea la cuenta como inactiva y existe la tabla activaciones, pero el flujo de registro que revisé no completa el envío y confirmación del correo. La recuperación de contraseña también está documentada como propuesta, pero aún no implementada; [loginolvidado.md](/C:/xampp/htdocs/proyectos/icare/general/loginolvidado.md) ya plantea un flujo sensato con token temporal, de un solo uso y guardado como hash. Haría ambas cosas junto con límites de solicitudes e intentos de inicio de sesión.
+3. Consolidar las reglas de permisos.
+   El control actual ya limita módulos, tablas, operaciones y algunas filas. Conviene definir claramente qué significan los permisos de crear, editar y borrar, porque la edición está implementada, pero no vi flujos equivalentes para todas esas operaciones. También centralizaría la autorización para que cada módulo no tenga que reconstruir sus propias reglas.
+4. Proteger mejor los datos personales.
+   El formulario de contacto guarda mensajes, correo y teléfono en la base de datos. Añadiría límites contra envíos automatizados, una política de retención y una forma controlada de consultar y borrar esos datos cuando corresponda.
+5. Preparar el mantenimiento del sistema.
+   Definiría un proceso de copias de seguridad y restauración, registro de errores sin datos sensibles y migraciones de base de datos versionadas. El panel de tablas es útil para administración, pero conforme crezca la aplicación evitaría que se convierta en la vía habitual para modificar datos sensibles: las acciones de negocio deberían pasar por operaciones específicas con validaciones propias.
+6. Convertir Tareas en el patrón para los siguientes módulos.
+   Mantendría la estructura propia de cada módulo y establecería una plantilla común para controladores, vistas, estilos, navegación y autorización. Antes de sumar varios módulos, conviene dejar clara esa forma de trabajo.
+Sobre las cookies
+Separaría el aviso de consentimiento de la configuración técnica de las cookies. La cookie de sesión necesaria para iniciar sesión se debe proteger y explicar; el aviso de consentimiento suele ser relevante cuando se incorporan cookies o herramientas no esenciales, como analítica o publicidad. En paralelo, añadiría las páginas de privacidad y cookies y registraría la elección del usuario si se utilizan esas herramientas.
+Orden recomendado
+Primero configuración segura, sesiones y recuperación de contraseña; después completar activación por correo y protección contra abusos; luego consolidar permisos y operaciones del panel; finalmente, ampliar Tareas y crear nuevos módulos siguiendo una plantilla común.
 11.CREAR UN GMAU , FICHADAS PRESENCIA RRHH, TAREAS , PROYECTOS, PANTALLA INICIAL GENERAL(CALENDARIO, LISTA WASAP O MENSAJERIA INTERNA,..)
-13.EDITAR DESDE EL DASHBOARD LOS REGISTROS.
 
