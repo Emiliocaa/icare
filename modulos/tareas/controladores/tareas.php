@@ -2,6 +2,15 @@
 
 $empresaIds = array_map(static fn(array $empresa): int => (int) $empresa['id'], $panelEmpresas);
 $taskTableros = [];
+$taskProyectos = [];
+$taskProyectosLista = [];
+$taskProyectosProgreso = [];
+$taskProyectosTareas = [];
+$taskProyectosTareasDisponibles = [];
+$taskProyectosListas = [];
+$taskProyectosDepartamentos = [];
+$taskProyectosResponsables = [];
+$taskProyectosDisponibles = false;
 $taskTablerosDestino = [];
 $taskListas = [];
 $taskTarjetas = [];
@@ -11,7 +20,7 @@ $taskOcultarPlanesAnuales = !empty($_SESSION['task_ocultar_planes_anuales']);
 $taskPlanDepartamentos = [];
 $taskPlanUsuarios = [];
 $taskPlanesDisponibles = false;
-$taskVista = ($_GET['vista'] ?? '') === 'agenda' ? 'agenda' : 'pizarra';
+$taskVista = in_array($_GET['vista'] ?? '', ['agenda', 'proyectos'], true) ? (string) $_GET['vista'] : 'pizarra';
 $agendaAnioSolicitado = filter_var($_GET['agenda_anio'] ?? date('Y'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 2000, 'max_range' => 2100]]);
 $agendaAnio = $agendaAnioSolicitado === false ? (int) date('Y') : $agendaAnioSolicitado;
 $taskMias = [];
@@ -74,6 +83,30 @@ try {
     }
     if (!$taskBoardSeleccionado && $taskTableros) $taskBoardSeleccionado = $taskTableros[0];
     if ($taskBoardSeleccionado) $_SESSION['task_board_id'] = (int) $taskBoardSeleccionado['id'];
+
+    if (
+        !$panelEmpresa
+        && isset($_GET['pizarra'])
+        && $boardRequested !== false
+        && $taskBoardSeleccionado
+        && (int) $taskBoardSeleccionado['id'] === $boardRequested
+    ) {
+        foreach ($panelEmpresas as $empresaTablero) {
+            if ((int) $empresaTablero['id'] !== (int) $taskBoardSeleccionado['empresa_id']) continue;
+            $panelEmpresa = [
+                'id' => (int) $empresaTablero['id'],
+                'nombre' => $empresaTablero['nombre'],
+            ];
+            $_SESSION['empresa_id'] = $panelEmpresa['id'];
+            $_SESSION['empresa_selector_inicializado'] = true;
+            $empresaIdTablero = (int) $panelEmpresa['id'];
+            $taskTableros = array_values(array_filter(
+                $taskTableros,
+                static fn(array $tablero): bool => (int) $tablero['empresa_id'] === $empresaIdTablero
+            ));
+            break;
+        }
+    }
 
     if ($taskBoardSeleccionado) {
         $boardId = (int) $taskBoardSeleccionado['id'];
@@ -140,7 +173,7 @@ try {
                     $positionStmt = $conn->prepare('SELECT COALESCE(MAX(position), -1) + 1 FROM tasks WHERE board_id = :board AND list_id = :list AND archived_at IS NULL');
                     $positionStmt->execute(['board' => $boardId, 'list' => $listaPlanId]);
                     $nuevaPosicion = (int) $positionStmt->fetchColumn();
-                    $insertarTareaPlan = $conn->prepare('INSERT INTO tasks (title, description, user_id, created_by, assigned_user_id, board_id, list_id, due_at, position, priority, annual_plan_id, annual_plan_year) VALUES (:title, :description, :owner, :creator, :assignee, :board, :list, :due, :position, :priority, :plan, :year)');
+                    $insertarTareaPlan = $conn->prepare('INSERT INTO tasks (title, description, user_id, created_by, assigned_user_id, board_id, list_id, start_at, due_at, position, priority, annual_plan_id, annual_plan_year) VALUES (:title, :description, :owner, :creator, :assignee, :board, :list, :start, :due, :position, :priority, :plan, :year)');
                     $insertarTareaPlan->execute([
                         'title' => $planAnual['title'],
                         'description' => $planAnual['description'],
@@ -149,6 +182,7 @@ try {
                         'assignee' => $planAnual['assigned_user_id'] ?: null,
                         'board' => $boardId,
                         'list' => $listaPlanId,
+                        'start' => $fechaAparicionPlan->format('Y-m-d'),
                         'due' => $fechaVencimientoPlan->format('Y-m-d') . ' 23:59:59',
                         'position' => $nuevaPosicion,
                         'priority' => $planAnual['priority'],
@@ -170,10 +204,10 @@ try {
             $taskPlanesAnuales = $stmtPlanes->fetchAll();
         }
 
-        $stmt = $conn->prepare('SELECT t.id, t.title, t.description, t.assigned_user_id, t.created_at, t.due_at, t.completed_at, t.list_id, t.position, t.end_task, t.priority, t.annual_plan_id, t.annual_plan_year, l.nombre AS list_name,
-                GREATEST(DATEDIFF(COALESCE(DATE(t.completed_at), CURRENT_DATE), DATE(t.created_at)), 0) AS days_elapsed,
-                CASE WHEN t.due_at IS NOT NULL AND COALESCE(DATE(t.completed_at), CURRENT_DATE) > DATE(t.due_at)
-                     THEN DATEDIFF(COALESCE(DATE(t.completed_at), CURRENT_DATE), DATE(t.due_at)) ELSE 0 END AS days_overdue,
+        $stmt = $conn->prepare('SELECT t.id, t.title, t.description, t.assigned_user_id, t.created_at, t.start_at, t.due_at, t.completed_at, t.list_id, t.position, t.end_task, t.priority, t.annual_plan_id, t.annual_plan_year, l.nombre AS list_name,
+                GREATEST(DATEDIFF(COALESCE(DATE(t.completed_at), DATE(t.archived_at), CURRENT_DATE), DATE(t.created_at)), 0) AS days_elapsed,
+                CASE WHEN t.due_at IS NOT NULL AND COALESCE(DATE(t.completed_at), DATE(t.archived_at), CURRENT_DATE) > DATE(t.due_at)
+                     THEN DATEDIFF(COALESCE(DATE(t.completed_at), DATE(t.archived_at), CURRENT_DATE), DATE(t.due_at)) ELSE 0 END AS days_overdue,
                 u.name, u.surnames,
                 (SELECT COUNT(*) FROM task_checklist_items ci WHERE ci.task_id = t.id) AS checklist_total,
                 (SELECT COUNT(*) FROM task_checklist_items ci WHERE ci.task_id = t.id AND ci.completado = TRUE) AS checklist_done
@@ -213,7 +247,7 @@ try {
         $stmt = $conn->query($sqlDepartamentos); $taskDepartamentos = $stmt->fetchAll();
     }
 
-    $stmt = $conn->prepare('SELECT t.id, t.title, t.description, t.due_at, t.end_task, t.board_id, t.list_id, t.assigned_user_id, b.nombre AS board_name, e.nombre AS empresa_nombre, l.nombre AS list_name, u.name, u.surnames
+    $stmt = $conn->prepare('SELECT t.id, t.title, t.description, t.start_at, t.due_at, t.end_task, t.board_id, t.list_id, t.assigned_user_id, b.nombre AS board_name, e.nombre AS empresa_nombre, l.nombre AS list_name, u.name, u.surnames
         FROM tasks t LEFT JOIN task_boards b ON b.id = t.board_id LEFT JOIN empresas e ON e.id = b.empresa_id LEFT JOIN task_lists l ON l.id = t.list_id LEFT JOIN users u ON u.id = t.assigned_user_id
         WHERE t.archived_at IS NULL
             AND (t.assigned_user_id = :assignee OR EXISTS (SELECT 1 FROM task_shared_users tsu WHERE tsu.task_id = t.id AND tsu.user_id = :shared_user) OR (t.board_id IS NULL AND t.user_id = :legacy_user))
@@ -221,6 +255,155 @@ try {
         ORDER BY t.due_at IS NULL, t.due_at, t.created_at DESC LIMIT 100');
     $stmt->execute(['assignee' => $panelUser['id'], 'shared_user' => $panelUser['id'], 'legacy_user' => $panelUser['id'], 'admin_scope' => $panelEsAdministrador ? 1 : 0, 'company_scope_user' => $panelUser['id']]);
     $taskMias = $stmt->fetchAll();
+
+    $proyectosPreparados = $conn->prepare("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('projects', 'project_tasks')");
+    $proyectosPreparados->execute();
+    $taskProyectosDisponibles = (int) $proyectosPreparados->fetchColumn() === 2;
+    if ($taskProyectosDisponibles && $empresaIds) {
+        $proyectosPlanos = [];
+        $filtroEmpresasCatalogo = $panelEmpresa
+            ? 'e.id = ' . (int) $panelEmpresa['id']
+            : 'e.id IN (' . implode(',', $empresaIds) . ')';
+        $stmtCatalogo = $conn->query('SELECT d.id, d.empresa_id, d.nombre, e.nombre AS empresa_nombre
+            FROM departamentos d INNER JOIN empresas e ON e.id = d.empresa_id
+            WHERE d.activo = TRUE AND ' . $filtroEmpresasCatalogo . ' ORDER BY e.nombre, d.nombre');
+        $taskProyectosDepartamentos = $stmtCatalogo->fetchAll();
+        $stmtCatalogo = $conn->query('SELECT u.id, u.name, u.surnames, ue.empresa_id, e.nombre AS empresa_nombre
+            FROM usuario_empresa ue INNER JOIN users u ON u.id = ue.user_id
+            INNER JOIN empresas e ON e.id = ue.empresa_id
+            WHERE u.activo = TRUE AND ' . $filtroEmpresasCatalogo . ' ORDER BY e.nombre, u.name, u.surnames');
+        $taskProyectosResponsables = $stmtCatalogo->fetchAll();
+        $filtroEmpresasProyectos = $panelEmpresa
+            ? 'p.empresa_id = :empresa_proyecto'
+            : 'p.empresa_id IN (' . implode(',', $empresaIds) . ')';
+        $sqlProyectos = 'SELECT p.id, p.code, p.empresa_id, p.departamento_id, p.parent_project_id, p.title, p.description, p.objective, p.target_cost, p.target_price, p.currency, p.color, p.priority,
+                p.responsible_user_id, p.start_at, p.due_at, p.sort_order, p.created_by, p.completed_at,
+                e.nombre AS empresa_nombre, d.nombre AS departamento_nombre,
+                u.name AS responsable_nombre, u.surnames AS responsable_apellidos
+            FROM projects p
+            INNER JOIN empresas e ON e.id = p.empresa_id
+            LEFT JOIN departamentos d ON d.id = p.departamento_id
+            LEFT JOIN users u ON u.id = p.responsible_user_id
+            WHERE p.active = TRUE AND ' . $filtroEmpresasProyectos . '
+                AND (:admin_proyectos = 1 OR EXISTS (
+                    SELECT 1 FROM usuario_empresa ue WHERE ue.user_id = :usuario_proyectos AND ue.empresa_id = p.empresa_id
+                ))
+            ORDER BY e.nombre, p.start_at IS NULL, p.start_at, p.sort_order, p.id';
+        $stmtProyectos = $conn->prepare($sqlProyectos);
+        $parametrosProyectos = [
+            'admin_proyectos' => $panelEsAdministrador ? 1 : 0,
+            'usuario_proyectos' => (int) $panelUser['id'],
+        ];
+        if ($panelEmpresa) $parametrosProyectos['empresa_proyecto'] = (int) $panelEmpresa['id'];
+        $stmtProyectos->execute($parametrosProyectos);
+        $proyectosPlanos = $stmtProyectos->fetchAll();
+        foreach ($proyectosPlanos as &$proyectoPlano) $proyectoPlano['puede_gestionar'] = $panelEsAdministrador || (int) $proyectoPlano['created_by'] === (int) $panelUser['id'] || (int) ($proyectoPlano['responsible_user_id'] ?? 0) === (int) $panelUser['id'];
+        unset($proyectoPlano);
+        $taskProyectosLista = array_values(array_filter($proyectosPlanos, static fn(array $proyecto): bool => !empty($proyecto['puede_gestionar'])));
+        $idsProyecto = array_map(static fn(array $proyecto): int => (int) $proyecto['id'], $proyectosPlanos);
+
+        if ($idsProyecto) {
+            $idsProyectoSql = implode(',', $idsProyecto);
+            $stmtVinculos = $conn->query('SELECT pt.project_id, t.id AS task_id, t.title, t.start_at, t.due_at, t.completed_at, t.archived_at, t.end_task, t.priority, t.assigned_user_id,
+                    u.name AS responsable_nombre, u.surnames AS responsable_apellidos,
+                    t.board_id, b.nombre AS pizarra_nombre, l.nombre AS columna_nombre,
+                    CASE WHEN t.completed_at IS NOT NULL OR t.end_task = TRUE
+                        OR LOWER(TRIM(COALESCE(l.nombre, ""))) IN ("hecho", "hecha", "completado", "completada", "finalizado", "finalizada", "done")
+                        THEN 1 ELSE 0 END AS completada,
+                    CASE WHEN LOWER(TRIM(COALESCE(l.nombre, ""))) IN ("en curso", "en progreso", "in progress", "doing")
+                        THEN 1 ELSE 0 END AS en_curso
+                FROM project_tasks pt
+                INNER JOIN tasks t ON t.id = pt.task_id
+                LEFT JOIN task_boards b ON b.id = t.board_id
+                LEFT JOIN task_lists l ON l.id = t.list_id
+                LEFT JOIN users u ON u.id = t.assigned_user_id
+                WHERE pt.project_id IN (' . $idsProyectoSql . ')
+                ORDER BY t.start_at IS NULL, t.start_at, pt.sort_order, pt.id');
+            $vinculosProyecto = $stmtVinculos->fetchAll();
+            $proyectosPorPadre = [];
+            foreach ($proyectosPlanos as $proyecto) {
+                $proyectosPorPadre[(int) ($proyecto['parent_project_id'] ?? 0)][] = $proyecto;
+            }
+            $tablerosVisibles = array_fill_keys(array_map(static fn(array $board): int => (int) $board['id'], $taskTableros), true);
+            foreach ($vinculosProyecto as $vinculo) {
+                $idTableroTarea = (int) ($vinculo['board_id'] ?? 0);
+                if ($idTableroTarea > 0 && isset($tablerosVisibles[$idTableroTarea])) {
+                    $taskProyectosTareas[(int) $vinculo['project_id']][] = $vinculo;
+                }
+            }
+
+            $construirArbolProyectos = static function (int $padreId = 0, array $ancestros = []) use (&$construirArbolProyectos, $proyectosPorPadre): array {
+                $nodos = [];
+                foreach ($proyectosPorPadre[$padreId] ?? [] as $proyecto) {
+                    $proyectoId = (int) $proyecto['id'];
+                    if (in_array($proyectoId, $ancestros, true)) continue;
+                    $proyecto['children'] = $construirArbolProyectos($proyectoId, [...$ancestros, $proyectoId]);
+                    $nodos[] = $proyecto;
+                }
+                return $nodos;
+            };
+            $taskProyectos = $construirArbolProyectos();
+
+            $conteosTareas = [];
+            $pesoPrioridad = ['low' => 2, 'medium' => 5, 'high' => 10];
+            foreach ($vinculosProyecto as $vinculo) {
+                if (!empty($vinculo['archived_at'])) continue;
+                $idProyecto = (int) $vinculo['project_id'];
+                $conteosTareas[$idProyecto]['total'] = ($conteosTareas[$idProyecto]['total'] ?? 0) + 1;
+                $conteosTareas[$idProyecto]['completadas'] = ($conteosTareas[$idProyecto]['completadas'] ?? 0) + (int) $vinculo['completada'];
+                $conteosTareas[$idProyecto]['en_curso'] = ($conteosTareas[$idProyecto]['en_curso'] ?? 0) + (int) $vinculo['en_curso'];
+                $peso = $pesoPrioridad[$vinculo['priority'] ?? 'medium'] ?? 5;
+                $conteosTareas[$idProyecto]['peso_total'] = ($conteosTareas[$idProyecto]['peso_total'] ?? 0) + $peso;
+                $conteosTareas[$idProyecto]['peso_avance'] = ($conteosTareas[$idProyecto]['peso_avance'] ?? 0) + ((int) $vinculo['completada'] * $peso);
+            }
+            $calcularProgreso = static function (array $nodos) use (&$calcularProgreso, &$taskProyectosProgreso, $conteosTareas, $pesoPrioridad): array {
+                foreach ($nodos as &$proyecto) {
+                    $proyectoId = (int) $proyecto['id'];
+                    $proyecto['children'] = $calcularProgreso($proyecto['children']);
+                    $total = (int) ($conteosTareas[$proyectoId]['total'] ?? 0);
+                    $pesoTotal = (float) ($conteosTareas[$proyectoId]['peso_total'] ?? 0);
+                    $avance = (float) ($conteosTareas[$proyectoId]['peso_avance'] ?? 0);
+                    $hayTareasEnCurso = (int) ($conteosTareas[$proyectoId]['en_curso'] ?? 0) > 0;
+                    foreach ($proyecto['children'] as $hijo) {
+                        if ($hijo['progreso_total'] > 0) {
+                            $total++;
+                            $pesoHijo = $pesoPrioridad[$hijo['priority'] ?? 'medium'] ?? 5;
+                            $pesoTotal += $pesoHijo;
+                            $avance += $pesoHijo * ($hijo['progreso_porcentaje'] / 100);
+                            $hayTareasEnCurso = $hayTareasEnCurso || $hijo['progreso_en_curso'];
+                        }
+                    }
+                    $proyecto['progreso_total'] = $total;
+                    $proyecto['progreso_porcentaje'] = $pesoTotal > 0 ? (int) round($avance / $pesoTotal * 100) : 0;
+                    $proyecto['progreso_en_curso'] = $hayTareasEnCurso || ($proyecto['progreso_porcentaje'] > 0 && $proyecto['progreso_porcentaje'] < 100);
+                    $taskProyectosProgreso[$proyectoId] = [
+                        'total' => $total,
+                        'avance' => $avance,
+                        'porcentaje' => $proyecto['progreso_porcentaje'],
+                        'en_curso' => $proyecto['progreso_en_curso'],
+                    ];
+                }
+                unset($proyecto);
+                return $nodos;
+            };
+            $taskProyectos = $calcularProgreso($taskProyectos);
+
+            $tablerosProyectoEditables = array_values(array_filter($taskTableros, static fn(array $board): bool => $board['nivel'] !== 'lector'));
+            if ($tablerosProyectoEditables) {
+                $idsTablerosProyectoEditables = implode(',', array_map(static fn(array $board): int => (int) $board['id'], $tablerosProyectoEditables));
+                $stmtTareasDisponibles = $conn->query('SELECT t.id, t.title, t.board_id, b.empresa_id, b.nombre AS pizarra_nombre, e.nombre AS empresa_nombre
+                    FROM tasks t INNER JOIN task_boards b ON b.id = t.board_id
+                    INNER JOIN empresas e ON e.id = b.empresa_id
+                    WHERE t.board_id IN (' . $idsTablerosProyectoEditables . ') AND t.archived_at IS NULL
+                    ORDER BY e.nombre, b.nombre, t.title');
+                $taskProyectosTareasDisponibles = $stmtTareasDisponibles->fetchAll();
+                $stmtListasProyecto = $conn->query('SELECT id, board_id, nombre FROM task_lists
+                    WHERE board_id IN (' . $idsTablerosProyectoEditables . ') ORDER BY board_id, position, id');
+                $taskProyectosListas = $stmtListasProyecto->fetchAll();
+            }
+
+        }
+    }
 } catch (PDOException $error) {
     error_log('No se pudo cargar el módulo de tareas: ' . $error->getMessage());
     $taskError = 'Falta preparar la base de datos de Tareas. Ejecuta la migración general/bdd/migrar-tareas-tableros.sql y vuelve a cargar.';

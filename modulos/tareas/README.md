@@ -64,3 +64,9 @@ Ejecutar `general/bdd/migrar-planes-anuales-tareas.sql` una vez despues de `migr
 Los administradores y gestores de cada pizarra pueden definir tareas recurrentes por dia y mes, departamento afectado de la empresa de la pizarra, responsable opcional, prioridad y aviso de 25, 30, 45 o 60 dias. Al abrir la pizarra, el sistema crea la tarea del ano en curso en **Plan** cuando entra en su ventana de aviso. La relacion unica entre plan y ano evita duplicados; la tarea generada sigue siendo una tarea normal y se puede mover, completar o editar. Los planes se pueden pausar sin borrar el historial. Si el dia indicado no existe en un ano (por ejemplo, 29 de febrero), se usa el ultimo dia de ese mes.
 
 La tarea planificada hereda la empresa de la pizarra y requiere elegir el departamento afectado dentro de esa empresa. Ese departamento clasifica el plan; no concede acceso a la pizarra por si solo. Para que la generacion ocurra en la fecha prevista, la pizarra debe abrirse al menos una vez dentro de la ventana de aviso.
+
+## Proyectos
+
+La vista del mÃ³dulo se llama **Proyectos - Tareas** y ofrece las pestaÃ±as **Proyectos**, **Pizarra** y **Agenda anual**. Los proyectos son contenedores independientes de `tasks`; `projects.parent_project_id` forma el Ã¡rbol y `project_tasks` permite asociar una tarea a varios proyectos. Las tareas pueden seguir sin proyecto y su estado global se comparte entre todos los proyectos donde estÃ¡n vinculadas.
+
+Ejecutar `general/bdd/migrar-proyectos.sql` despuÃ©s de las migraciones de tableros y planes anuales. Crea `projects` y `project_tasks`, agrega `tasks.start_at` y registra las dos tablas en Setting. El porcentaje de un proyecto es la media de sus tareas vinculadas directamente y de sus proyectos hijos con contenido; los proyectos sin elementos computables muestran **Sin elementos**. La lista de tareas asociables solo incluye pizarras editables para el usuario y de la misma empresa del proyecto.

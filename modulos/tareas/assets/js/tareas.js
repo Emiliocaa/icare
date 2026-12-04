@@ -1,4 +1,228 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const scrollProyectos = document.querySelector('.tareas-proyectos-tabla-scroll');
+    if (scrollProyectos) {
+        const fijarColumnaProyecto = () => {
+            scrollProyectos.style.setProperty('--desplazamiento-columna-proyecto', `${scrollProyectos.scrollLeft}px`);
+        };
+        scrollProyectos.addEventListener('scroll', fijarColumnaProyecto, { passive: true });
+        fijarColumnaProyecto();
+    }
+
+    const filtrosProyectos = document.querySelector('[data-filtros-proyectos]');
+    const arbolProyectos = document.querySelector('.tareas-proyectos-arbol');
+    if (filtrosProyectos && arbolProyectos) {
+        const buscar = filtrosProyectos.querySelector('[data-filtro-buscar]');
+        const empresa = filtrosProyectos.querySelector('[data-filtro-empresa]');
+        const departamento = filtrosProyectos.querySelector('[data-filtro-departamento]');
+        const estado = filtrosProyectos.querySelector('[data-filtro-estado]');
+        const prioridad = filtrosProyectos.querySelector('[data-filtro-prioridad]');
+        const responsable = filtrosProyectos.querySelector('[data-filtro-responsable]');
+        const soloAlertas = filtrosProyectos.querySelector('[data-filtro-retrasados]');
+        const normalizar = (valor) => (valor || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+        const coincide = (fila) => {
+            const texto = normalizar(fila.dataset.filtroTexto);
+            const estadoFila = normalizar(fila.dataset.filtroEstado).replaceAll(' ', '-');
+            const estadoElegido = normalizar(estado?.value).replaceAll(' ', '-');
+            const responsableFila = fila.dataset.filtroResponsable || '0';
+            const estadoOk = !estadoElegido || estadoFila === estadoElegido || (estadoElegido === 'completado' && estadoFila === 'hecho');
+            return (!buscar?.value || texto.includes(normalizar(buscar.value)))
+                && estadoOk
+                && (!prioridad?.value || fila.dataset.filtroPrioridad === prioridad.value)
+                && (!responsable?.value || responsableFila === responsable.value)
+                && (!empresa?.value || fila.dataset.filtroEmpresa === empresa.value)
+                && (!departamento?.value || fila.dataset.filtroDepartamento === departamento.value)
+                && (!soloAlertas?.checked || fila.dataset.filtroAlerta === '1');
+        };
+        const aplicarFiltros = () => {
+            const filtrosActivos = Boolean(buscar?.value || empresa?.value || departamento?.value || estado?.value || prioridad?.value || responsable?.value || soloAlertas?.checked);
+            const evaluarProyecto = (proyecto) => {
+                let hayCoincidencia = coincide(proyecto);
+                const contenido = proyecto.querySelector(':scope > .tareas-proyecto-contenido');
+                if (contenido) {
+                    Array.from(contenido.children).forEach((fila) => {
+                        if (fila.matches('[data-filtro-tarea]')) {
+                            fila.hidden = !coincide(fila);
+                            hayCoincidencia = hayCoincidencia || !fila.hidden;
+                            if (!fila.hidden && filtrosActivos) proyecto.open = true;
+                        } else if (fila.classList.contains('tareas-proyectos-hijos')) {
+                            Array.from(fila.children).forEach((hijo) => {
+                                if (!hijo.matches('[data-filtro-proyecto]')) return;
+                                const coincideRama = evaluarProyecto(hijo);
+                                hayCoincidencia = hayCoincidencia || coincideRama;
+                                if (coincideRama && filtrosActivos) proyecto.open = true;
+                            });
+                        }
+                    });
+                }
+                proyecto.hidden = !hayCoincidencia;
+                return hayCoincidencia;
+            };
+            Array.from(arbolProyectos.children).forEach((proyecto) => {
+                if (proyecto.matches('[data-filtro-proyecto]')) evaluarProyecto(proyecto);
+            });
+            const visibles = arbolProyectos.querySelectorAll('[data-filtro-tarea]:not([hidden]), [data-filtro-proyecto]:not([hidden])').length;
+            const sinResultados = document.querySelector('[data-proyectos-sin-resultados]');
+            if (sinResultados) sinResultados.hidden = visibles > 0;
+        };
+        [buscar, empresa, departamento, estado, prioridad, responsable, soloAlertas].forEach((control) => {
+            control?.addEventListener(control === buscar ? 'input' : 'change', aplicarFiltros);
+        });
+        filtrosProyectos.addEventListener('reset', () => window.setTimeout(aplicarFiltros, 0));
+    }
+
+    document.querySelector('[data-cambiar-ventana]')?.addEventListener('change', (event) => {
+        const selector = event.currentTarget;
+        const url = new URL(window.location.href);
+        url.searchParams.set('vista', 'proyectos');
+        url.searchParams.set('gantt_inicio', selector.dataset.inicioCronograma || new Date().getFullYear() + '-01');
+        url.searchParams.set('gantt_meses', selector.value);
+        window.location.assign(url.toString());
+    });
+
+    document.querySelector('[data-proyectos-cabecera-controles]')?.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (event.target.closest('button')) event.preventDefault();
+    });
+
+    const cerrarMenusAcciones = (excepto = null) => {
+        document.querySelectorAll('[data-menu-acciones-panel]').forEach((panel) => {
+            if (panel === excepto) return;
+            panel.hidden = true;
+            const boton = panel.parentElement?.querySelector('[data-menu-acciones]');
+            boton?.setAttribute('aria-expanded', 'false');
+            boton?.parentElement?.classList.remove('tareas-acciones-menu-arriba');
+        });
+    };
+    document.querySelectorAll('[data-menu-acciones]').forEach((boton) => {
+        boton.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const panel = boton.parentElement?.querySelector('[data-menu-acciones-panel]');
+            if (!panel) return;
+            const abrir = panel.hidden;
+            cerrarMenusAcciones(panel);
+            panel.hidden = !abrir;
+            boton.setAttribute('aria-expanded', String(abrir));
+            if (abrir && boton.getBoundingClientRect().bottom + 150 > window.innerHeight) boton.parentElement?.classList.add('tareas-acciones-menu-arriba');
+            else boton.parentElement?.classList.remove('tareas-acciones-menu-arriba');
+        });
+    });
+    document.addEventListener('click', (event) => {
+        if (!event.target.closest('.tareas-proyectos-acciones-celda')) cerrarMenusAcciones();
+    });
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') cerrarMenusAcciones(); });
+
+    const modalProyecto = document.querySelector('[data-modal-proyecto]');
+    const formularioProyecto = modalProyecto?.querySelector('[data-form-editar-proyecto]');
+    const cerrarModalProyecto = () => { if (modalProyecto?.open) modalProyecto.close(); };
+    document.querySelectorAll('[data-editar-proyecto]').forEach((boton) => {
+        boton.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const menu = boton.closest('[data-menu-acciones-panel]');
+            if (menu) {
+                menu.hidden = true;
+                const botonMenu = menu.parentElement?.querySelector('[data-menu-acciones]');
+                botonMenu?.setAttribute('aria-expanded', 'false');
+                botonMenu?.parentElement?.classList.remove('tareas-acciones-menu-arriba');
+            }
+            if (!modalProyecto || !formularioProyecto) return;
+            const datos = boton.dataset;
+            const poner = (nombre, valor) => { const campo = formularioProyecto.elements.namedItem(nombre); if (campo) campo.value = valor ?? ''; };
+            poner('project_id', datos.id);
+            poner('title', datos.title);
+            poner('description', datos.description);
+            poner('objective', datos.objective);
+            poner('color', datos.color);
+            poner('project_priority', datos.priority || 'medium');
+            poner('target_cost', datos.cost);
+            poner('target_price', datos.price);
+            poner('currency', datos.currency || 'EUR');
+            poner('start_at', datos.start);
+            poner('due_at', datos.due);
+            const codigo = modalProyecto.querySelector('[data-modal-proyecto-codigo]');
+            if (codigo) codigo.textContent = datos.code || '';
+            ['departamento_id', 'responsible_user_id'].forEach((nombre) => {
+                const selector = formularioProyecto.elements.namedItem(nombre);
+                if (!selector) return;
+                Array.from(selector.options).forEach((opcion) => {
+                    const empresaOpcion = opcion.dataset.empresaId;
+                    opcion.hidden = Boolean(empresaOpcion && empresaOpcion !== datos.company);
+                    opcion.disabled = opcion.hidden;
+                });
+                selector.value = datos[nombre === 'departamento_id' ? 'department' : 'responsible'] || '';
+            });
+            modalProyecto.showModal();
+        });
+    });
+    modalProyecto?.querySelectorAll('[data-cerrar-modal-proyecto]').forEach((boton) => boton.addEventListener('click', cerrarModalProyecto));
+    modalProyecto?.addEventListener('click', (event) => { if (event.target === modalProyecto) cerrarModalProyecto(); });
+
+    const formAnadirContenido = document.querySelector('[data-proyecto-anadir-contenido]');
+    if (formAnadirContenido) {
+        const proyectoDestino = formAnadirContenido.querySelector('[data-proyecto-destino]');
+        const tipoContenido = formAnadirContenido.querySelector('[data-proyecto-contenido-tipo]');
+        const botonAnadir = formAnadirContenido.querySelector('[data-proyecto-submit]');
+        const selectorPizarra = formAnadirContenido.querySelector('[data-proyecto-pizarra]');
+        const selectorLista = formAnadirContenido.querySelector('[data-proyecto-lista]');
+        const filtrarOpciones = (selector, atributo, valor, mostrarTodasSinValor = true) => {
+            if (!selector) return;
+            let seleccionActualValida = true;
+            Array.from(selector.options).forEach((opcion) => {
+                const valorOpcion = opcion.dataset[atributo];
+                if (!valorOpcion) return;
+                const coincide = valor ? valorOpcion === valor : mostrarTodasSinValor;
+                opcion.hidden = !coincide;
+                opcion.disabled = !coincide;
+                if (opcion.selected && !coincide) seleccionActualValida = false;
+            });
+            if (!seleccionActualValida) selector.value = '';
+        };
+        const actualizarContenido = () => {
+            const opcionProyecto = proyectoDestino?.selectedOptions[0];
+            const empresaId = opcionProyecto?.dataset.empresaId || '';
+            filtrarOpciones(formAnadirContenido.querySelector('select[name="task_id"]'), 'empresaId', empresaId);
+            filtrarOpciones(selectorPizarra, 'empresaId', empresaId);
+            ['assigned_user_id', 'responsible_user_id', 'departamento_id'].forEach((nombre) => {
+                filtrarOpciones(formAnadirContenido.querySelector(`select[name="${nombre}"]`), 'empresaId', empresaId);
+            });
+            filtrarOpciones(selectorLista, 'boardId', selectorPizarra?.value || '', false);
+        };
+        const actualizarPanelContenido = () => {
+            formAnadirContenido.querySelectorAll('[data-contenido-panel]').forEach((panel) => {
+                const activo = panel.dataset.contenidoPanel === tipoContenido?.value;
+                panel.hidden = !activo;
+                panel.disabled = !activo;
+            });
+            if (botonAnadir) {
+                botonAnadir.textContent = tipoContenido?.value === 'tarea_existente'
+                    ? 'Añadir al proyecto'
+                    : 'Crear y añadir al proyecto';
+            }
+        };
+        proyectoDestino?.addEventListener('change', actualizarContenido);
+        selectorPizarra?.addEventListener('change', () => filtrarOpciones(selectorLista, 'boardId', selectorPizarra.value, false));
+        tipoContenido?.addEventListener('change', actualizarPanelContenido);
+        actualizarContenido();
+        actualizarPanelContenido();
+    }
+
+    document.querySelectorAll('[data-proyectos-expandir]').forEach((button) => {
+        button.addEventListener('click', () => {
+            document.querySelectorAll('.tareas-proyectos-arbol .tareas-proyecto-nodo').forEach((proyecto) => {
+                proyecto.open = true;
+            });
+        });
+    });
+
+    document.querySelectorAll('[data-proyectos-plegar]').forEach((button) => {
+        button.addEventListener('click', () => {
+            document.querySelectorAll('.tareas-proyectos-arbol .tareas-proyecto-nodo').forEach((proyecto) => {
+                proyecto.open = false;
+            });
+        });
+    });
+
     document.querySelectorAll('[data-eliminar-plan]').forEach((button) => {
         button.addEventListener('click', (event) => {
             if (!window.confirm('¿Eliminar este plan anual? Las tareas ya generadas se conservarán.')) {
@@ -7,6 +231,39 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    document.querySelectorAll('[data-desactivar-proyecto]').forEach((button) => {
+        button.addEventListener('click', (event) => {
+            event.stopPropagation();
+            const confirmar = window.confirm('Se desactivará este proyecto y todos sus proyectos hijos. Las tareas exclusivas se archivarán de sus pizarras. Las tareas compartidas con otros proyectos se conservarán activas. ¿Quieres continuar?');
+            if (!confirmar) event.preventDefault();
+        });
+    });
+
+    document.querySelectorAll('[data-estado-proyecto]').forEach((button) => {
+        button.addEventListener('click', (event) => {
+            event.stopPropagation();
+            const formulario = button.closest('form');
+            const reabrir = formulario?.querySelector('input[name="accion"]')?.value === 'reabrir_proyecto';
+            const mensaje = reabrir
+                ? 'Se reabrirá el proyecto y se conservará el historial. ¿Continuar?'
+                : 'Solo se terminará si todas las tareas activas del proyecto y sus hijos están hechas. El proyecto seguirá visible. ¿Continuar?';
+            if (!window.confirm(mensaje)) event.preventDefault();
+        });
+    });
+
+    document.querySelectorAll('[data-archivar-tarea-proyecto]').forEach((button) => {
+        button.addEventListener('click', (event) => {
+            const confirmar = window.confirm('La tarea se archivará y dejará de aparecer en las pizarras activas. Permanecerá visible como archivada en los proyectos activos. ¿Quieres continuar?');
+            if (!confirmar) event.preventDefault();
+        });
+    });
+
+    document.querySelectorAll('[data-desvincular-tarea-proyecto]').forEach((button) => {
+        button.addEventListener('click', (event) => {
+            const confirmar = window.confirm('La tarea dejará de estar vinculada a este proyecto, pero seguirá existiendo en su pizarra y en otros proyectos. ¿Quieres continuar?');
+            if (!confirmar) event.preventDefault();
+        });
+    });
     const menuToggle = document.getElementById('panel-menu-toggle');
     const header = document.querySelector('.panel-cabecera');
 
@@ -57,6 +314,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-task-view]').forEach((link) => {
         link.addEventListener('click', (event) => {
             if (!tableroTareas || !agendaTareas) return;
+            const empresaDestino = new URL(link.href).searchParams.get('contexto_empresa_id');
+            const selectorEmpresa = document.querySelector('#empresa_id');
+            if (empresaDestino && selectorEmpresa && selectorEmpresa.value !== empresaDestino) return;
             event.preventDefault();
             const vista = link.dataset.taskView;
             document.querySelectorAll('[data-task-view-panel]').forEach((panel) => {

@@ -1487,6 +1487,8 @@ footer a {
     padding: 0.875rem 0.625rem;
     border-right: 1px solid var(--borde);
     background: var(--superficie);
+    font-size: 12px;
+    line-height: 1.4;
     transition: width 0.2s ease;
 }
 
@@ -1553,6 +1555,8 @@ footer a {
     border-radius: var(--radio-pequeno);
     color: var(--texto);
     cursor: pointer;
+    font-size: inherit;
+    line-height: inherit;
     text-decoration: none;
 }
 

@@ -144,7 +144,16 @@ try {
 
                 $camposTabla[] = $campo;
                 $etiquetasPlanes = ['id'=>'ID','board_id'=>'Pizarra ID','empresa_id'=>'Empresa ID','departamento_id'=>'Departamento ID','assigned_user_id'=>'Responsable ID','title'=>'Tarea planificada','description'=>'Descripción','month_of_year'=>'Mes','day_of_month'=>'Día','notice_days'=>'Aviso previo (días)','priority'=>'Importancia','active'=>'Activo','created_by'=>'Creado por','created_at'=>'Fecha de creación','updated_at'=>'Última actualización'];
-                $columnas[$campo] = $tablaSeleccionada === 'task_annual_plans' ? ($etiquetasPlanes[$campo] ?? $campo) : $campo;
+                $etiquetasProyectos = ['id'=>'ID','empresa_id'=>'Empresa','departamento_id'=>'Departamento','parent_project_id'=>'Proyecto padre','title'=>'Título','description'=>'Descripción','responsible_user_id'=>'Responsable','start_at'=>'Fecha de inicio','due_at'=>'Fecha límite','sort_order'=>'Orden','created_by'=>'Creado por','created_at'=>'Fecha de creación','updated_at'=>'Última actualización','active'=>'Activo'];
+                $etiquetasRelacionProyectos = ['id'=>'ID','project_id'=>'Proyecto','task_id'=>'Tarea','sort_order'=>'Orden','created_by'=>'Vinculado por','created_at'=>'Fecha de vinculación'];
+                $etiquetasTabla = match ($tablaSeleccionada) {
+                    'task_annual_plans' => $etiquetasPlanes,
+                    'projects' => $etiquetasProyectos,
+                    'project_tasks' => $etiquetasRelacionProyectos,
+                    'tasks' => ['start_at' => 'Fecha de inicio'],
+                    default => [],
+                };
+                $columnas[$campo] = $etiquetasTabla[$campo] ?? $campo;
                 $tipoOriginalFiltro = $metadato['Type'];
                 $opcionesFiltro = [];
                 if (preg_match('/^enum\((.*)\)$/i', $tipoOriginalFiltro, $coincidenciaFiltro)) {
@@ -227,6 +236,14 @@ try {
                                     break;
                                 case 'task_shared_users':
                                     $where = 'WHERE EXISTS (SELECT 1 FROM tasks task_row INNER JOIN task_boards b ON b.id = task_row.board_id WHERE task_row.id = t.task_id AND b.empresa_id = :empresa_id)';
+                                    $parametros['empresa_id'] = $panelEmpresa['id'];
+                                    break;
+                                case 'projects':
+                                    $where = 'WHERE t.empresa_id = :empresa_id';
+                                    $parametros['empresa_id'] = $panelEmpresa['id'];
+                                    break;
+                                case 'project_tasks':
+                                    $where = 'WHERE EXISTS (SELECT 1 FROM projects p WHERE p.id = t.project_id AND p.empresa_id = :empresa_id)';
                                     $parametros['empresa_id'] = $panelEmpresa['id'];
                                     break;
                             }
@@ -323,6 +340,22 @@ try {
                                 $parametros['user_id'] = $panelUser['id'];
                                 if ($panelEmpresa) {
                                     $where .= ' AND EXISTS (SELECT 1 FROM tasks task_row2 INNER JOIN task_boards b ON b.id = task_row2.board_id WHERE task_row2.id = t.task_id AND b.empresa_id = :empresa_id)';
+                                    $parametros['empresa_id'] = $panelEmpresa['id'];
+                                }
+                                break;
+                            case 'projects':
+                                $where = 'WHERE EXISTS (SELECT 1 FROM usuario_empresa ue WHERE ue.user_id = :user_id AND ue.empresa_id = t.empresa_id)';
+                                $parametros['user_id'] = $panelUser['id'];
+                                if ($panelEmpresa) {
+                                    $where .= ' AND t.empresa_id = :empresa_id';
+                                    $parametros['empresa_id'] = $panelEmpresa['id'];
+                                }
+                                break;
+                            case 'project_tasks':
+                                $where = 'WHERE EXISTS (SELECT 1 FROM projects p INNER JOIN usuario_empresa ue ON ue.empresa_id = p.empresa_id WHERE p.id = t.project_id AND ue.user_id = :user_id)';
+                                $parametros['user_id'] = $panelUser['id'];
+                                if ($panelEmpresa) {
+                                    $where .= ' AND EXISTS (SELECT 1 FROM projects p2 WHERE p2.id = t.project_id AND p2.empresa_id = :empresa_id)';
                                     $parametros['empresa_id'] = $panelEmpresa['id'];
                                 }
                                 break;

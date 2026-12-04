@@ -216,6 +216,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
+$empresaContextoSolicitada = filter_var(
+    $_GET['contexto_empresa_id'] ?? null,
+    FILTER_VALIDATE_INT,
+    ['options' => ['min_range' => 1]]
+);
+if ($empresaContextoSolicitada !== false) {
+    foreach ($panelEmpresas as $empresaContexto) {
+        if ((int) $empresaContexto['id'] === $empresaContextoSolicitada) {
+            $_SESSION['empresa_id'] = $empresaContextoSolicitada;
+            $_SESSION['empresa_selector_inicializado'] = true;
+            break;
+        }
+    }
+}
+
 $empresaSeleccionadaId = $_SESSION['empresa_id'] ?? null;
 $panelEmpresa = null;
 
