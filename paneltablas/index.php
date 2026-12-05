@@ -143,14 +143,16 @@ try {
                 }
 
                 $camposTabla[] = $campo;
-                $etiquetasPlanes = ['id'=>'ID','board_id'=>'Pizarra ID','empresa_id'=>'Empresa ID','departamento_id'=>'Departamento ID','assigned_user_id'=>'Responsable ID','title'=>'Tarea planificada','description'=>'Descripción','month_of_year'=>'Mes','day_of_month'=>'Día','notice_days'=>'Aviso previo (días)','priority'=>'Importancia','active'=>'Activo','created_by'=>'Creado por','created_at'=>'Fecha de creación','updated_at'=>'Última actualización'];
-                $etiquetasProyectos = ['id'=>'ID','empresa_id'=>'Empresa','departamento_id'=>'Departamento','parent_project_id'=>'Proyecto padre','title'=>'Título','description'=>'Descripción','responsible_user_id'=>'Responsable','start_at'=>'Fecha de inicio','due_at'=>'Fecha límite','sort_order'=>'Orden','created_by'=>'Creado por','created_at'=>'Fecha de creación','updated_at'=>'Última actualización','active'=>'Activo'];
+                $etiquetasPlanes = ['id'=>'ID','board_id'=>'Pizarra ID','empresa_id'=>'Empresa ID','departamento_id'=>'Departamento ID','assigned_user_id'=>'Usuario asignado','title'=>'Tarea planificada','description'=>'Descripción','month_of_year'=>'Mes','day_of_month'=>'Día','notice_days'=>'Aviso previo (días)','priority'=>'Importancia','active'=>'Activo','created_by'=>'Creado por','created_at'=>'Fecha de creación','updated_at'=>'Última actualización'];
+                $etiquetasProyectos = ['id'=>'ID','empresa_id'=>'Empresa','departamento_id'=>'Departamento','parent_project_id'=>'Proyecto padre','title'=>'Título','description'=>'Descripción','responsible_user_id'=>'Usuario asignado','start_at'=>'Fecha de inicio','due_at'=>'Fecha límite','sort_order'=>'Orden','created_by'=>'Creado por','created_at'=>'Fecha de creación','updated_at'=>'Última actualización','active'=>'Activo'];
+                $etiquetasDepartamentos = ['id'=>'ID','empresa_id'=>'Empresa','nombre'=>'Departamento','responsible_user_id'=>'Responsable del departamento','activo'=>'Activo','created_at'=>'Fecha de creación'];
                 $etiquetasRelacionProyectos = ['id'=>'ID','project_id'=>'Proyecto','task_id'=>'Tarea','sort_order'=>'Orden','created_by'=>'Vinculado por','created_at'=>'Fecha de vinculación'];
                 $etiquetasTabla = match ($tablaSeleccionada) {
                     'task_annual_plans' => $etiquetasPlanes,
                     'projects' => $etiquetasProyectos,
+                    'departamentos' => $etiquetasDepartamentos,
                     'project_tasks' => $etiquetasRelacionProyectos,
-                    'tasks' => ['start_at' => 'Fecha de inicio'],
+                    'tasks' => ['start_at' => 'Fecha de inicio', 'asset_id' => 'Activo vinculado', 'maintenance_type' => 'Tipo de tarea'],
                     default => [],
                 };
                 $columnas[$campo] = $etiquetasTabla[$campo] ?? $campo;
@@ -448,12 +450,32 @@ try {
                     $puedeEditarTabla = $camposClaveTabla !== []
                         && ($panelEsAdministrador || ($tablaPermisosUsuario[$tablaSeleccionada] ?? false))
                         && ($panelEsAdministrador || isset($camposEditablesUsuario[$tablaSeleccionada]));
+                    $opcionesUsuariosDepartamento = [];
+                    if ($panelEsAdministrador && $tablaSeleccionada === 'departamentos' && in_array('responsible_user_id', $camposTabla, true) && $panelEmpresas) {
+                        $idsEmpresasOpciones = implode(',', array_map(static fn(array $empresa): int => (int) $empresa['id'], $panelEmpresas));
+                        if ($idsEmpresasOpciones !== '') {
+                            $consultaUsuariosDepartamento = $conn->query('SELECT DISTINCT u.id, u.name, u.surnames, ue.empresa_id
+                                FROM users u
+                                INNER JOIN usuario_empresa ue ON ue.user_id = u.id
+                                INNER JOIN empresas e ON e.id = ue.empresa_id
+                                WHERE u.activo = TRUE AND e.activa = TRUE AND ue.empresa_id IN (' . $idsEmpresasOpciones . ')
+                                ORDER BY e.nombre, u.name, u.surnames');
+                            foreach ($consultaUsuariosDepartamento->fetchAll() as $personaDepartamento) {
+                                $opcionesUsuariosDepartamento[] = [
+                                    'valor' => (string) $personaDepartamento['id'],
+                                    'texto' => trim($personaDepartamento['name'] . ' ' . $personaDepartamento['surnames']),
+                                    'empresa_id' => (string) $personaDepartamento['empresa_id'],
+                                ];
+                            }
+                        }
+                    }
                     if ($puedeEditarTabla) {
                         foreach ($metadatosColumnas as $metadato) {
                             $campo = $metadato['Field'];
                             $tipoOriginal = $metadato['Type'];
                             $tipo = strtolower($tipoOriginal);
                             $protegido = in_array(strtolower($campo), ['password', 'token_hash'], true);
+                            $vinculoActivoMantenido = $tablaSeleccionada === 'tasks' && in_array($campo, ['asset_id', 'maintenance_type'], true);
                             $generado = str_contains(strtolower($metadato['Extra'] ?? ''), 'auto_increment')
                                 || str_contains(strtolower($metadato['Extra'] ?? ''), 'generated');
                             $clave = in_array($campo, $camposClaveTabla, true);
@@ -470,7 +492,7 @@ try {
                                 true
                             );
                             $permitido = $panelEsAdministrador
-                                ? (!$protegido && !$generado && !$clave && !$campoDeAlcanceEmpresa)
+                                ? (!$protegido && !$generado && !$clave && !$campoDeAlcanceEmpresa && !$vinculoActivoMantenido)
                                 : (in_array($campo, $camposEditablesUsuario[$tablaSeleccionada] ?? [], true) && !$clave);
                             $editable = preg_match('/^(char|varchar|tinytext|text|mediumtext|longtext|tinyint|smallint|mediumint|int|integer|bigint|decimal|numeric|float|double|real|date|datetime|time|enum)\b/i', $tipo);
                             if (!$permitido || !$editable) {
@@ -481,11 +503,18 @@ try {
                                 preg_match_all("/'((?:\\\\.|[^'])*)'/", $coincidencia[1], $opciones);
                                 $opcionesEnum = array_map(static fn(string $opcion): string => stripcslashes($opcion), $opciones[1]);
                             }
+                            $opcionesCampo = $opcionesEnum;
+                            if ($tablaSeleccionada === 'departamentos' && $campo === 'responsible_user_id') {
+                                $opcionesCampo = $opcionesUsuariosDepartamento;
+                            }
                             $columnasEdicion[] = [
                                 'nombre' => $campo,
+                                'etiqueta' => $etiquetasTabla[$campo] ?? $campo,
                                 'tipo' => $tipo,
                                 'nullable' => $metadato['Null'] === 'YES',
-                                'opciones' => $opcionesEnum,
+                                'etiquetaVacia' => $tablaSeleccionada === 'departamentos' && $campo === 'responsible_user_id' ? 'Sin responsable asignado' : 'Sin valor',
+                                'selector' => $tablaSeleccionada === 'departamentos' && $campo === 'responsible_user_id',
+                                'opciones' => $opcionesCampo,
                             ];
                         }
                     }
@@ -506,9 +535,15 @@ try {
                         static fn(string $campo): string => 't.`' . str_replace('`', '``', $campo) . '`',
                         $camposTabla
                     );
+                    $joinResponsableDepartamento = $tablaSeleccionada === 'departamentos' && in_array('responsible_user_id', $camposTabla, true)
+                        ? ' LEFT JOIN users u ON u.id = t.`responsible_user_id`'
+                        : '';
+                    $campoNombreResponsableDepartamento = $joinResponsableDepartamento !== ''
+                        ? ', CONCAT_WS(" ", u.name, u.surnames) AS responsible_user_label'
+                        : '';
                     $consulta = $conn->prepare(
-                        'SELECT ' . implode(', ', $camposSql)
-                        . ' FROM ' . $tablaSql . ' AS t ' . $where
+                        'SELECT ' . implode(', ', $camposSql) . $campoNombreResponsableDepartamento
+                        . ' FROM ' . $tablaSql . ' AS t' . $joinResponsableDepartamento . ' ' . $where
                         . ' ORDER BY ' . implode(', ', $ordenCampos)
                         . ' LIMIT :limite OFFSET :offset'
                     );
@@ -749,9 +784,12 @@ $mostrarTabla = static function (
                             $valor = $fila[$campo] ?? '';
                             if (in_array($campo, ['activo', 'activa'], true)) {
                                 $valor = (int) $valor === 1 ? 'Sí' : 'No';
+                            } elseif ($tabla === 'departamentos' && $campo === 'responsible_user_id') {
+                                $valor = $fila['responsible_user_label'] ?? '';
+                                if ($valor === '') $valor = 'Sin responsable asignado';
                             }
                             ?>
-                            <td data-campo="<?= $escapar($campo) ?>"><?= $escapar($valor) ?></td>
+                            <td data-campo="<?= $escapar($campo) ?>"<?= $tabla === 'departamentos' && $campo === 'responsible_user_id' ? ' data-campo-valor="responsible_user_label"' : '' ?>><?= $escapar($valor) ?></td>
                         <?php endforeach; ?>
                     </tr>
                 <?php endforeach; ?>
@@ -775,36 +813,8 @@ $mostrarTabla = static function (
     <link rel="stylesheet" href="../general/assets/css/estilos.css?v=<?= filemtime(dirname(__DIR__) . '/general/assets/css/estilos.css') ?>">
 </head>
 
-<body>
+<body class="panel-sin-cabecera">
     <a class="skip" href="#contenido">Saltar al contenido</a>
-    <header class="panel-cabecera">
-        <div class="panel-contenedor panel-cabecera-interior">
-            <a class="panel-logo" href="index.php" aria-label="Icare Coaching, dashboard">
-                <span class="panel-logo-texto">icare coaching</span>
-                <img class="panel-logo-icono panel-marca-icono" src="../general/assets/images/iconoicare.jpg" alt="">
-            </a>
-            <div class="panel-identidad">
-                <span><?= htmlspecialchars($panelUser['nombre'] . ' ' . $panelUser['apellidos'], ENT_QUOTES, 'UTF-8') ?></span>
-            </div>
-            <form class="panel-selector-empresa" action="index.php" method="post">
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
-                <input type="hidden" name="accion" value="cambiar_empresa">
-                <label for="empresa_id">Empresa</label>
-                <select id="empresa_id" name="empresa_id">
-                    <option value="todas"<?= $panelEmpresa === null ? ' selected' : '' ?>>Todas las empresas</option>
-                    <?php foreach ($panelEmpresas as $empresa): ?>
-                        <option value="<?= (int) $empresa['id'] ?>"<?= $panelEmpresa && (int) $panelEmpresa['id'] === (int) $empresa['id'] ? ' selected' : '' ?>>
-                            <?= htmlspecialchars($empresa['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </form>
-            <form action="salir.php" method="post">
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
-                <button class="boton boton-secundario" type="submit">Cerrar sesión</button>
-            </form>
-        </div>
-    </header>
 
     <div class="panel-estructura">
         <nav class="panel-menu" id="panel-menu" aria-label="Menú del área privada">
@@ -818,6 +828,10 @@ $mostrarTabla = static function (
                     </svg>
                 </button>
             </div>
+            <form class="panel-menu-salir" action="salir.php" method="post">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+                <button type="submit" title="Cerrar sesión" aria-label="Cerrar sesión"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3"></path><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"></path></svg><span class="panel-menu-salir-texto">Cerrar sesión</span></button>
+            </form>
             <details class="panel-menu-configuracion panel-menu-grupo-modulos" open>
                 <summary aria-label="Dashboard y módulos" title="Dashboard y módulos">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false">
@@ -843,6 +857,17 @@ $mostrarTabla = static function (
                     <?php endforeach; ?>
                 </ul>
             </details>
+            <form class="panel-selector-empresa panel-selector-empresa-lateral" action="index.php" method="post">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="accion" value="cambiar_empresa">
+                <label for="empresa_id">Empresa</label>
+                <select id="empresa_id" name="empresa_id">
+                    <option value="todas"<?= $panelEmpresa === null ? ' selected' : '' ?>>Todas las empresas</option>
+                    <?php foreach ($panelEmpresas as $empresa): ?>
+                        <option value="<?= (int) $empresa['id'] ?>"<?= $panelEmpresa && (int) $panelEmpresa['id'] === (int) $empresa['id'] ? ' selected' : '' ?>><?= htmlspecialchars($empresa['nombre'], ENT_QUOTES, 'UTF-8') ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </form>
             <details class="panel-menu-configuracion"<?= $seccion !== 'dashboard' || ($panelModulo && $panelModulo['codigo'] === 'panel_icare') ? ' open' : '' ?>>
                 <summary aria-label="Setting" title="Setting">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
@@ -1345,23 +1370,6 @@ $mostrarTabla = static function (
     <script>
         const panelMenuToggle = document.getElementById('panel-menu-toggle');
         const empresaSelect = document.getElementById('empresa_id');
-        const panelCabecera = document.querySelector('.panel-cabecera');
-
-        if (panelCabecera) {
-            const actualizarAlturaCabecera = () => {
-                document.documentElement.style.setProperty(
-                    '--panel-cabecera-altura',
-                    `${panelCabecera.getBoundingClientRect().height}px`
-                );
-            };
-
-            actualizarAlturaCabecera();
-            if ('ResizeObserver' in window) {
-                new ResizeObserver(actualizarAlturaCabecera).observe(panelCabecera);
-            } else {
-                window.addEventListener('resize', actualizarAlturaCabecera);
-            }
-        }
 
         if (empresaSelect) {
             empresaSelect.addEventListener('change', () => empresaSelect.form.submit());
@@ -1495,26 +1503,37 @@ $mostrarTabla = static function (
                 const etiqueta = document.createElement('label');
                 const id = 'editar-' + columna.nombre;
                 etiqueta.htmlFor = id;
-                etiqueta.textContent = columna.nombre;
+                etiqueta.textContent = columna.etiqueta || columna.nombre;
 
                 const tipo = columna.tipo.toLowerCase();
                 const valorActual = registro[columna.nombre] == null ? '' : String(registro[columna.nombre]);
                 let control;
 
-                if (columna.opciones.length || tipo.startsWith('enum(') || /^tinyint\(1\)/.test(tipo)) {
+                if (columna.selector || columna.opciones.length || tipo.startsWith('enum(') || /^tinyint\(1\)/.test(tipo)) {
                     control = document.createElement('select');
                     control.name = 'valores[' + columna.nombre + ']';
                     control.id = id;
                     if (columna.nullable) {
                         const vacio = document.createElement('option');
                         vacio.value = '';
-                        vacio.textContent = 'Sin valor';
+                        vacio.textContent = columna.etiquetaVacia || 'Sin valor';
                         control.append(vacio);
                     }
-                    const opciones = columna.opciones.length
-                        ? columna.opciones.map(valor => [valor, valor])
-                        : [['1', 'Sí'], ['0', 'No']];
-                    opciones.forEach(([valor, texto]) => {
+                    const opciones = columna.selector
+                        ? columna.opciones.map(opcion => Array.isArray(opcion)
+                            ? opcion
+                            : (opcion && typeof opcion === 'object'
+                                ? [opcion.valor, opcion.texto, opcion.empresa_id]
+                                : [opcion, opcion]))
+                        : (columna.opciones.length
+                        ? columna.opciones.map(opcion => Array.isArray(opcion)
+                            ? opcion
+                            : (opcion && typeof opcion === 'object'
+                                ? [opcion.valor, opcion.texto, opcion.empresa_id]
+                                : [opcion, opcion]))
+                        : [['1', 'Sí'], ['0', 'No']]);
+                    opciones.forEach(([valor, texto, empresaOpcion]) => {
+                        if (empresaOpcion && String(empresaOpcion) !== String(registro.empresa_id)) return;
                         const opcion = document.createElement('option');
                         opcion.value = valor;
                         opcion.textContent = texto;
@@ -1639,7 +1658,7 @@ $mostrarTabla = static function (
 
                     const registro = resultado.registro;
                     filaEditada.querySelectorAll('[data-campo]').forEach(celda => {
-                        const valor = registro[celda.dataset.campo];
+                        const valor = registro[celda.dataset.campoValor || celda.dataset.campo];
                         if (valor !== undefined) {
                             celda.textContent = ['activo', 'activa'].includes(celda.dataset.campo)
                                 ? (Number(valor) === 1 ? 'Sí' : 'No')

@@ -1,5 +1,7 @@
 # Módulo de tareas
 
+Estado actualizado del flujo de responsables, informes y demostración: [FLUJO_RESPONSABLES.md](FLUJO_RESPONSABLES.md). Los apartados de diseño inicial de este documento se conservan como referencia histórica.
+
 Este módulo usa el código `task` registrado en `modulos`. La entrada valida la sesión y el acceso al módulo con `controladores/panel.php` antes de cargar su controlador y vista.
 
 La tabla de negocio existente se llama `tasks`; la migración la asocia a `TAREAS` cuando el módulo ya está registrado. `departamentos` es una tabla común de Panel Icare, vinculada a cada empresa y disponible para que otros módulos reutilicen la misma estructura. El tablero de Tareas aplica su propio acceso por empresa, departamento, pizarra y tarjeta; el visor genérico de Setting queda para administración de datos y no sustituye esos permisos.
@@ -70,3 +72,13 @@ La tarea planificada hereda la empresa de la pizarra y requiere elegir el depart
 La vista del mÃ³dulo se llama **Proyectos - Tareas** y ofrece las pestaÃ±as **Proyectos**, **Pizarra** y **Agenda anual**. Los proyectos son contenedores independientes de `tasks`; `projects.parent_project_id` forma el Ã¡rbol y `project_tasks` permite asociar una tarea a varios proyectos. Las tareas pueden seguir sin proyecto y su estado global se comparte entre todos los proyectos donde estÃ¡n vinculadas.
 
 Ejecutar `general/bdd/migrar-proyectos.sql` despuÃ©s de las migraciones de tableros y planes anuales. Crea `projects` y `project_tasks`, agrega `tasks.start_at` y registra las dos tablas en Setting. El porcentaje de un proyecto es la media de sus tareas vinculadas directamente y de sus proyectos hijos con contenido; los proyectos sin elementos computables muestran **Sin elementos**. La lista de tareas asociables solo incluye pizarras editables para el usuario y de la misma empresa del proyecto.
+
+## Activos y servicios periodicos
+
+Ejecutar `general/bdd/migrar-activos-servicios.sql` despues de las migraciones de tableros, planes anuales y proyectos. La migracion crea `assets`, `service_plans` y `service_plan_occurrences`, las registra en Setting de Tareas y anade a `tasks` el vinculo de trazabilidad del servicio.
+
+La pestana **Activos y servicios** permite crear lineas y componentes en una jerarquia padre-hijo. Cada activo puede tener servicios propios, de modo que se pueden planificar servicios para la linea, sus componentes o ambos. Los activos incluyen codigo, nombre, tipo, empresa, departamento, ubicacion, fabricante, modelo, numero de serie, fecha de alta y notas. Se desactivan en vez de eliminarse; no se puede desactivar un activo con componentes activos o servicios activos.
+
+Un servicio guarda activo, pizarra de destino, descripcion, frecuencia en dias/semanas/meses/anos, proxima fecha, aviso, importancia, usuario asignado y modalidad interna o externa con proveedor. Cuando entra en la ventana de aviso, la tarea programada diaria lo crea como tarea normal en la columna **Plan**, con el activo y la modalidad incluidos en la descripcion. La tarea queda relacionada con el servicio y la fecha programada en `tasks` y en `service_plan_occurrences`. El siguiente ciclo se calcula desde la fecha programada cuando la tarea llega a **Hecho** o se marca completada; mientras siga abierta no se genera otra instancia.
+
+Para mantener la trazabilidad, los servicios se pausan o reactivan y sus ejecuciones no se borran desde el tablero. Solo administracion o usuarios con permiso de edicion/gestion en alguna pizarra de la empresa pueden administrar sus activos; los servicios requieren ademas una pizarra editable de esa misma empresa. Los activos se consultan segun las empresas autorizadas del usuario.

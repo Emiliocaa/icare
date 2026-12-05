@@ -1,4 +1,389 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const informeModal = document.getElementById('tareas-informe-modal');
+    const informeMount = informeModal?.querySelector('[data-informe-mount]');
+    if (informeModal && informeMount) {
+        document.addEventListener('click', (event) => {
+            const botonInforme = event.target.closest('[data-informe-activo]');
+            if (!botonInforme) return;
+            const plantilla = document.getElementById(botonInforme.dataset.informeActivo);
+            if (!plantilla) return;
+            informeMount.replaceChildren(plantilla.content.cloneNode(true));
+            informeModal.showModal();
+
+            const filas = [...informeMount.querySelectorAll('[data-informe-fila]')];
+            const filtros = Object.fromEntries([...informeMount.querySelectorAll('[data-informe-filtro]')].map((control) => [control.dataset.informeFiltro, control]));
+            const total = informeMount.querySelector('[data-informe-total]');
+            const cuerpo = informeMount.querySelector('.tareas-informe-tabla tbody');
+            const sinResultados = informeMount.querySelector('[data-informe-sin-resultados]');
+            const filtrar = () => {
+                const desde = filtros.desde?.value || '';
+                const hasta = filtros.hasta?.value || '';
+                const tipo = filtros.tipo?.value || 'todos';
+                const activo = filtros.activo?.value || 'todos';
+                const estado = filtros.estado?.value || 'todos';
+                const servicio = botonInforme.dataset.informeServicio || '';
+                const ascendente = filtros.orden?.value === 'asc';
+                const ordenadas = [...filas].sort((a, b) => {
+                    const comparacion = a.dataset.informeFecha.localeCompare(b.dataset.informeFecha);
+                    return (ascendente ? comparacion : -comparacion) || a.dataset.informeTipo.localeCompare(b.dataset.informeTipo);
+                });
+                ordenadas.forEach((fila) => cuerpo.appendChild(fila));
+                let visibles = 0;
+                filas.forEach((fila) => {
+                    const mostrar = (!desde || fila.dataset.informeFecha >= desde)
+                        && (!hasta || fila.dataset.informeFecha <= hasta)
+                        && (tipo === 'todos' || fila.dataset.informeTipo === tipo)
+                        && (activo === 'todos' || fila.dataset.informeActivo === activo)
+                        && (estado === 'todos' || fila.dataset.informeEstado === estado)
+                        && (!servicio || fila.dataset.informeServicio === servicio);
+                    fila.hidden = !mostrar;
+                    if (mostrar) visibles++;
+                });
+                if (total) total.textContent = `${visibles} ${visibles === 1 ? 'registro' : 'registros'}`;
+                if (sinResultados) sinResultados.hidden = visibles > 0;
+            };
+            Object.values(filtros).forEach((control) => control.addEventListener('input', filtrar));
+            Object.values(filtros).forEach((control) => control.addEventListener('change', filtrar));
+            informeMount.querySelector('[data-informe-imprimir]')?.addEventListener('click', () => {
+                document.body.classList.add('tareas-imprimiendo-informe');
+                window.print();
+            });
+            filtrar();
+        });
+        window.addEventListener('afterprint', () => document.body.classList.remove('tareas-imprimiendo-informe'));
+        informeModal.addEventListener('click', (event) => {
+            if (event.target === informeModal) informeModal.close();
+        });
+    }
+
+    document.querySelectorAll('[data-activo-expandir]').forEach((boton) => {
+        boton.addEventListener('click', () => {
+            const nodo = boton.closest('[data-activo-nodo]');
+            const contenido = nodo?.querySelector(':scope > [data-activo-contenido]');
+            if (!contenido) return;
+            contenido.hidden = !contenido.hidden;
+            boton.setAttribute('aria-expanded', String(!contenido.hidden));
+            boton.setAttribute('aria-label', contenido.hidden ? 'Desplegar activo' : 'Plegar activo');
+            nodo.classList.toggle('tareas-activo-abierto', !contenido.hidden);
+        });
+    });
+
+    const activoSolicitado = new URLSearchParams(window.location.search).get('activo');
+    if (/^\d+$/.test(activoSolicitado || '')) {
+        const nodoInicial = document.querySelector(`[data-activo-id="${activoSolicitado}"]`);
+        const rutaNodos = [];
+        let nodoRuta = nodoInicial;
+        while (nodoRuta) {
+            rutaNodos.unshift(nodoRuta);
+            nodoRuta = nodoRuta.parentElement.closest('[data-activo-nodo]');
+        }
+        rutaNodos.forEach((nodo) => {
+            const boton = nodo.querySelector(':scope > .tareas-activo-fila [data-activo-expandir]');
+            if (boton?.getAttribute('aria-expanded') !== 'true') boton?.click();
+        });
+    }
+
+    document.querySelectorAll('[data-activo-editar]').forEach((boton) => {
+        boton.addEventListener('click', () => {
+            const formulario = document.getElementById(boton.dataset.activoEditar);
+            const nodo = boton.closest('[data-activo-nodo]');
+            if (!formulario || !nodo) return;
+            let ancestro = nodo.parentElement.closest('[data-activo-nodo]');
+            while (ancestro) {
+                const panelAncestro = ancestro.querySelector(':scope > [data-activo-contenido]');
+                const controlAncestro = ancestro.querySelector(':scope > .tareas-activo-fila [data-activo-expandir]');
+                if (panelAncestro) panelAncestro.hidden = false;
+                if (controlAncestro) {
+                    controlAncestro.setAttribute('aria-expanded', 'true');
+                    controlAncestro.setAttribute('aria-label', 'Plegar activo');
+                }
+                ancestro.classList.add('tareas-activo-abierto');
+                ancestro = ancestro.parentElement.closest('[data-activo-nodo]');
+            }
+            const contenido = nodo.querySelector(':scope > [data-activo-contenido]');
+            if (contenido) contenido.hidden = false;
+            const control = nodo.querySelector(':scope > .tareas-activo-fila [data-activo-expandir]');
+            if (control) {
+                control.setAttribute('aria-expanded', 'true');
+                control.setAttribute('aria-label', 'Plegar activo');
+            }
+            nodo.classList.add('tareas-activo-abierto');
+            formulario.open = true;
+            formulario.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+    });
+
+    document.querySelectorAll('[data-activo-correctivo]').forEach((boton) => {
+        boton.addEventListener('click', () => {
+            const formulario = document.getElementById(boton.dataset.activoCorrectivo);
+            const nodo = boton.closest('[data-activo-nodo]');
+            if (!formulario || !nodo) return;
+            let ancestro = nodo.parentElement.closest('[data-activo-nodo]');
+            while (ancestro) {
+                const panelAncestro = ancestro.querySelector(':scope > [data-activo-contenido]');
+                const controlAncestro = ancestro.querySelector(':scope > .tareas-activo-fila [data-activo-expandir]');
+                if (panelAncestro) panelAncestro.hidden = false;
+                if (controlAncestro) {
+                    controlAncestro.setAttribute('aria-expanded', 'true');
+                    controlAncestro.setAttribute('aria-label', 'Plegar activo');
+                }
+                ancestro.classList.add('tareas-activo-abierto');
+                ancestro = ancestro.parentElement.closest('[data-activo-nodo]');
+            }
+            const contenido = nodo.querySelector(':scope > [data-activo-contenido]');
+            if (contenido) contenido.hidden = false;
+            const control = nodo.querySelector(':scope > .tareas-activo-fila [data-activo-expandir]');
+            if (control) {
+                control.setAttribute('aria-expanded', 'true');
+                control.setAttribute('aria-label', 'Plegar activo');
+            }
+            nodo.classList.add('tareas-activo-abierto');
+            formulario.open = true;
+            formulario.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+    });
+
+    const filtrarOpcionesEmpresa = (selector, empresaId) => {
+        selector.querySelectorAll('option[data-empresa-id]').forEach((opcion) => {
+            const disponible = opcion.dataset.empresaId === empresaId;
+            opcion.hidden = !disponible;
+            opcion.disabled = !disponible;
+            if (!disponible && opcion.selected) selector.value = '';
+        });
+    };
+
+    document.querySelectorAll('[data-activo-empresa]').forEach((selectorEmpresa) => {
+        const formulario = selectorEmpresa.closest('form');
+        const actualizar = () => formulario.querySelectorAll('[data-activo-empresa-dependiente]').forEach((selector) => filtrarOpcionesEmpresa(selector, selectorEmpresa.value));
+        selectorEmpresa.addEventListener('change', actualizar);
+        actualizar();
+    });
+
+    document.querySelectorAll('[data-servicio-activo]').forEach((selectorActivo) => {
+        const formulario = selectorActivo.closest('form');
+        const actualizar = () => {
+            const empresaId = selectorActivo.selectedOptions[0]?.dataset.empresaId || '';
+            formulario.querySelectorAll('[data-servicio-empresa]').forEach((selector) => filtrarOpcionesEmpresa(selector, empresaId));
+        };
+        selectorActivo.addEventListener('change', actualizar);
+        actualizar();
+    });
+
+    document.querySelectorAll('.tareas-servicio-form').forEach((formulario) => {
+        const modalidad = formulario.querySelector('[name="execution_type"]');
+        const proveedor = formulario.querySelector('[name="provider_name"]');
+        if (!modalidad || !proveedor) return;
+        const actualizarProveedor = () => {
+            proveedor.required = modalidad.value === 'external';
+            proveedor.closest('label').hidden = modalidad.value !== 'external';
+            if (modalidad.value !== 'external') proveedor.value = '';
+        };
+        modalidad.addEventListener('change', actualizarProveedor);
+        actualizarProveedor();
+    });
+
+    document.querySelectorAll('.tareas-servicio-fila').forEach((fila) => {
+        const informe = fila.querySelector('[data-informe-servicio]');
+        const acciones = fila.querySelector('.tareas-servicio-acciones');
+        if (!informe || !acciones || acciones.querySelector('.tareas-mantenimiento-abrir')) return;
+        const boton = informe.cloneNode(true);
+        boton.className = 'tareas-icono-informe tareas-mantenimiento-abrir';
+        boton.removeAttribute('data-informe-activo');
+        boton.removeAttribute('data-informe-servicio');
+        boton.title = 'Abrir informe y revisión de mantenimiento';
+        boton.setAttribute('aria-label', 'Abrir informe y revisión de mantenimiento');
+        acciones.prepend(boton);
+        boton.addEventListener('click', async () => {
+            const servicio = informe.dataset.informeServicio;
+            const dialog = document.createElement('dialog');
+            dialog.className = 'tareas-modal-edicion tareas-modal-mantenimiento';
+            dialog.innerHTML = '<header class="tareas-modal-edicion-cabecera"><h2>Informes y revisión de mantenimiento</h2><button type="button" class="tareas-modal-edicion-cerrar" aria-label="Cerrar ventana"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button></header><div class="tareas-modal-mantenimiento-contenido">Cargando informe…</div>';
+            document.body.append(dialog);
+            dialog.querySelector('.tareas-modal-edicion-cerrar').addEventListener('click', () => { dialog.close(); dialog.remove(); });
+            const url = new URL('controladores/detalle-tarea.php', document.baseURI);
+            url.searchParams.set('service_id', servicio);
+            url.searchParams.set('vista', 'servicios');
+            const respuesta = await fetch(url, { headers: { Accept: 'text/html' } });
+            dialog.querySelector('.tareas-modal-mantenimiento-contenido').innerHTML = respuesta.ok ? await respuesta.text() : 'No se pudo cargar el informe.';
+            dialog.showModal();
+        });
+    });
+
+    document.querySelectorAll('.tareas-activo-edicion').forEach((details) => {
+        const filaServicio = details.closest('.tareas-servicio-fila');
+        const contenedorOriginal = details.parentElement;
+        const marcadorEdicion = document.createComment('edicion-servicio');
+        if (filaServicio) {
+            details.addEventListener('toggle', () => {
+                if (details.open && details.parentElement === contenedorOriginal) {
+                    contenedorOriginal.insertBefore(marcadorEdicion, details);
+                    filaServicio.after(details);
+                    details.classList.add('tareas-edicion-servicio-fila');
+                } else if (!details.open && details.parentElement !== contenedorOriginal) {
+                    marcadorEdicion.replaceWith(details);
+                    details.classList.remove('tareas-edicion-servicio-fila');
+                }
+            });
+        }
+        const formulario = details.querySelector('form');
+        const accion = formulario?.querySelector('[name="accion"]')?.value;
+        const guardar = formulario?.querySelector('button[type="submit"]');
+        if (guardar && ['actualizar_activo', 'actualizar_servicio'].includes(accion)) guardar.textContent = 'Guardar cambios';
+        if (!formulario || details.querySelector('.tareas-edicion-cerrar')) return;
+        const cerrar = document.createElement('button');
+        cerrar.type = 'button';
+        cerrar.className = 'tareas-edicion-cerrar';
+        cerrar.setAttribute('aria-label', 'Cerrar edición');
+        cerrar.title = 'Cerrar sin guardar';
+        cerrar.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>';
+        cerrar.addEventListener('click', () => { details.open = false; });
+        formulario.prepend(cerrar);
+    });
+
+    const filtrosMisTareas = document.querySelector('[data-mis-tareas-filtros]');
+    if (filtrosMisTareas) {
+        const entradaBusqueda = filtrosMisTareas.querySelector('[data-mis-tareas-buscar]');
+        const selectorEstado = filtrosMisTareas.querySelector('[data-mis-tareas-estado]');
+        const selectorPrioridad = filtrosMisTareas.querySelector('[data-mis-tareas-prioridad]');
+        const selectorTipo = filtrosMisTareas.querySelector('[data-mis-trabajo-tipo]');
+        const selectorOrden = filtrosMisTareas.querySelector('[data-mis-tareas-orden]');
+        const selectorDireccion = filtrosMisTareas.querySelector('[data-mis-tareas-direccion]');
+        const listaTareas = document.querySelector('[data-mis-tareas-lista]');
+        const tareas = Array.from(document.querySelectorAll('[data-mis-trabajo]'));
+        const avisoSinResultados = document.querySelector('[data-mis-tareas-sin-resultados]');
+        const fechaDe = (tarea) => tarea.dataset.fecha || '9999-12-31';
+        const prioridadDe = (tarea) => Number(tarea.dataset.prioridadOrden || 2);
+        const compararFecha = (a, b, direccion = 1) => {
+            const fechaA = a.dataset.fecha || '';
+            const fechaB = b.dataset.fecha || '';
+            if (!fechaA || !fechaB) return fechaA ? -1 : (fechaB ? 1 : 0);
+            return fechaA.localeCompare(fechaB) * direccion;
+        };
+        const ordenarMisTareas = () => {
+            if (!listaTareas) return;
+            const criterio = selectorOrden?.value || 'recomendado';
+            const direccion = selectorDireccion?.value === 'desc' ? -1 : 1;
+            if (selectorDireccion) selectorDireccion.disabled = criterio === 'recomendado';
+            const collator = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
+            const ordenadas = [...tareas].sort((a, b) => {
+                if (criterio === 'fecha') return compararFecha(a, b, direccion) || (prioridadDe(a) - prioridadDe(b)) * direccion;
+                if (criterio === 'importancia') return (prioridadDe(a) - prioridadDe(b)) * direccion || compararFecha(a, b);
+                if (criterio === 'estado') return collator.compare(a.dataset.estadoOrigen || '', b.dataset.estadoOrigen || '') * direccion || compararFecha(a, b);
+                return Number(a.dataset.hecha || 0) - Number(b.dataset.hecha || 0)
+                    || Number(b.dataset.vencida || 0) - Number(a.dataset.vencida || 0)
+                    || prioridadDe(a) - prioridadDe(b)
+                    || compararFecha(a, b)
+                    || collator.compare(a.textContent, b.textContent);
+            });
+            ordenadas.forEach((tarea) => listaTareas.appendChild(tarea));
+        };
+        const aplicarFiltrosMisTareas = () => {
+            ordenarMisTareas();
+            const busqueda = (entradaBusqueda?.value || '').trim().toLocaleLowerCase('es');
+            const estado = selectorEstado?.value || 'todas';
+            const prioridad = selectorPrioridad?.value || 'todas';
+            const tipo = selectorTipo?.value || 'todos';
+            let visibles = 0;
+            tareas.forEach((tarea) => {
+                const coincide = (!busqueda || (tarea.dataset.busqueda || '').includes(busqueda))
+                    && (tipo === 'todos' || tarea.dataset.tipo === tipo)
+                    && (estado === 'todas' || tarea.dataset.estado === estado)
+                    && (prioridad === 'todas' || tarea.dataset.prioridad === prioridad);
+                tarea.hidden = !coincide;
+                if (coincide) visibles += 1;
+            });
+            if (avisoSinResultados) avisoSinResultados.hidden = visibles > 0;
+        };
+        [entradaBusqueda, selectorTipo, selectorEstado, selectorPrioridad, selectorOrden, selectorDireccion].forEach((control) => {
+            control?.addEventListener(control === entradaBusqueda ? 'input' : 'change', aplicarFiltrosMisTareas);
+        });
+        aplicarFiltrosMisTareas();
+    }
+
+    const barrasGantt = document.querySelectorAll('[data-gantt-tooltip]');
+    if (barrasGantt.length) {
+        const panelGantt = document.createElement('aside');
+        panelGantt.className = 'tareas-gantt-tooltip';
+        panelGantt.id = 'tareas-gantt-tooltip';
+        panelGantt.setAttribute('role', 'tooltip');
+        panelGantt.setAttribute('aria-hidden', 'true');
+        panelGantt.hidden = true;
+        panelGantt.innerHTML = '<header><div><small>Cronograma</small><strong data-gantt-titulo></strong></div><span data-gantt-estado></span></header><div class="tareas-gantt-tooltip-fechas"><div><small>Inicio</small><strong data-gantt-inicio></strong></div><div><small>Fecha límite</small><strong data-gantt-limite></strong></div><div><small>Finalización estimada</small><strong data-gantt-estimacion></strong></div><div data-gantt-finalizacion-wrap><small>Finalización real</small><strong data-gantt-finalizacion></strong></div></div><div class="tareas-gantt-tooltip-progreso"><div><small>Progreso</small><strong data-gantt-progreso></strong></div><span><i data-gantt-barra-progreso></i></span></div><footer><span data-gantt-restante-wrap><small>Tiempo restante estimado</small><strong data-gantt-restante></strong></span><span data-gantt-demora-wrap><small>Demora prevista</small><strong data-gantt-demora></strong></span></footer><p data-gantt-ayuda hidden></p>';
+        panelGantt.querySelector('header small')?.setAttribute('data-gantt-contexto', '');
+        panelGantt.querySelector('footer')?.insertAdjacentHTML('beforebegin', '<section class="tareas-gantt-tooltip-detalle" data-gantt-detalle hidden><div><small>Elementos incluidos</small><strong data-gantt-elementos></strong></div><div><small>Plazo restante</small><strong data-gantt-plazo></strong></div><div><small>Tiempo transcurrido</small><strong data-gantt-tiempo-transcurrido></strong></div></section>');
+        document.body.append(panelGantt);
+        const texto = (selector, value) => { const node = panelGantt.querySelector(selector); if (node) node.textContent = value || '—'; };
+        const ubicarPanelGantt = (x, y) => {
+            panelGantt.style.left = '0px';
+            panelGantt.style.top = '0px';
+            const rect = panelGantt.getBoundingClientRect();
+            const left = Math.max(12, Math.min(x + 14, window.innerWidth - rect.width - 12));
+            const top = y + rect.height + 16 <= window.innerHeight ? y + 14 : Math.max(12, y - rect.height - 14);
+            panelGantt.style.left = `${left}px`;
+            panelGantt.style.top = `${top}px`;
+        };
+        const mostrarPanelGantt = (barra, x, y) => {
+            const contexto = panelGantt.querySelector('[data-gantt-contexto]');
+            if (contexto) contexto.textContent = barra.dataset.ganttContexto || 'Cronograma';
+            texto('[data-gantt-titulo]', barra.dataset.ganttNombre);
+            texto('[data-gantt-inicio]', barra.dataset.ganttInicio);
+            texto('[data-gantt-limite]', barra.dataset.ganttLimite);
+            texto('[data-gantt-estimacion]', barra.dataset.ganttEstimacion);
+            texto('[data-gantt-finalizacion]', barra.dataset.ganttFinalizacion);
+            texto('[data-gantt-progreso]', barra.dataset.ganttProgreso);
+            texto('[data-gantt-restante]', barra.dataset.ganttRestante);
+            texto('[data-gantt-demora]', barra.dataset.ganttDemora);
+            const detalle = panelGantt.querySelector('[data-gantt-detalle]');
+            if (detalle) {
+                detalle.hidden = !barra.dataset.ganttElementos;
+                texto('[data-gantt-elementos]', barra.dataset.ganttElementos);
+                texto('[data-gantt-plazo]', barra.dataset.ganttPlazo);
+                texto('[data-gantt-tiempo-transcurrido]', barra.dataset.ganttTiempoTranscurrido);
+            }
+            const estado = panelGantt.querySelector('[data-gantt-estado]');
+            if (estado) {
+                estado.textContent = barra.dataset.ganttEstado || 'Sin estado';
+                estado.dataset.tono = ['done', 'late', 'ok', 'unknown'].includes(barra.dataset.ganttTono) ? barra.dataset.ganttTono : 'unknown';
+            }
+            const valorProgreso = Math.max(0, Math.min(100, Number.parseInt(barra.dataset.ganttProgreso, 10) || 0));
+            panelGantt.querySelector('[data-gantt-barra-progreso]')?.style.setProperty('width', `${valorProgreso}%`);
+            const fechaFinal = panelGantt.querySelector('[data-gantt-finalizacion-wrap]');
+            if (fechaFinal) fechaFinal.hidden = !barra.dataset.ganttFinalizacion || barra.dataset.ganttFinalizacion === '—';
+            const ayuda = panelGantt.querySelector('[data-gantt-ayuda]');
+            const sinPrevision = !barra.dataset.ganttEstimacion || barra.dataset.ganttEstimacion === 'No disponible' || barra.dataset.ganttEstimacion === '—';
+            if (ayuda) {
+                ayuda.hidden = !sinPrevision || barra.dataset.ganttEstado === 'Completado' || barra.dataset.ganttEstado === 'Hecha' || barra.dataset.ganttEstado === 'Archivada';
+                ayuda.textContent = barra.dataset.ganttEstado === 'Sin progreso para estimar'
+                    ? 'Aún no hay progreso registrado para calcular una fecha estimada.'
+                    : 'La estimación requiere una fecha de inicio, una fecha límite y progreso registrado.';
+            }
+            const restante = panelGantt.querySelector('[data-gantt-restante-wrap]');
+            const demora = panelGantt.querySelector('[data-gantt-demora-wrap]');
+            if (restante) restante.hidden = sinPrevision;
+            if (demora) demora.hidden = !barra.dataset.ganttDemora || barra.dataset.ganttDemora === '—';
+            panelGantt.hidden = false;
+            panelGantt.setAttribute('aria-hidden', 'false');
+            ubicarPanelGantt(x, y);
+        };
+        const ocultarPanelGantt = () => {
+            panelGantt.hidden = true;
+            panelGantt.setAttribute('aria-hidden', 'true');
+        };
+        barrasGantt.forEach((barra) => {
+            barra.setAttribute('aria-describedby', panelGantt.id);
+            barra.addEventListener('pointerenter', (event) => mostrarPanelGantt(barra, event.clientX, event.clientY));
+            barra.addEventListener('pointermove', (event) => ubicarPanelGantt(event.clientX, event.clientY));
+            barra.addEventListener('pointerleave', ocultarPanelGantt);
+            barra.addEventListener('focus', () => {
+                const rect = barra.getBoundingClientRect();
+                mostrarPanelGantt(barra, rect.left + rect.width / 2, rect.top + rect.height / 2);
+            });
+            barra.addEventListener('blur', ocultarPanelGantt);
+        });
+        document.addEventListener('keydown', (event) => { if (event.key === 'Escape') ocultarPanelGantt(); });
+        window.addEventListener('scroll', ocultarPanelGantt, { passive: true });
+    }
+
     const scrollProyectos = document.querySelector('.tareas-proyectos-tabla-scroll');
     if (scrollProyectos) {
         const fijarColumnaProyecto = () => {
@@ -234,7 +619,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-desactivar-proyecto]').forEach((button) => {
         button.addEventListener('click', (event) => {
             event.stopPropagation();
-            const confirmar = window.confirm('Se desactivará este proyecto y todos sus proyectos hijos. Las tareas exclusivas se archivarán de sus pizarras. Las tareas compartidas con otros proyectos se conservarán activas. ¿Quieres continuar?');
+            const confirmar = window.confirm('Se archivará este proyecto y toda su rama. Sus proyectos hijos dejarán de aparecer en la lista activa y las tareas exclusivas se archivarán. Las tareas compartidas con otros proyectos seguirán activas. ¿Quieres continuar?');
             if (!confirmar) event.preventDefault();
         });
     });
@@ -246,7 +631,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const reabrir = formulario?.querySelector('input[name="accion"]')?.value === 'reabrir_proyecto';
             const mensaje = reabrir
                 ? 'Se reabrirá el proyecto y se conservará el historial. ¿Continuar?'
-                : 'Solo se terminará si todas las tareas activas del proyecto y sus hijos están hechas. El proyecto seguirá visible. ¿Continuar?';
+                : 'El proyecto solo se marcará como completado cuando todas sus tareas activas estén en Hecho. Seguirá visible y podrás reabrirlo después. ¿Continuar?';
             if (!window.confirm(mensaje)) event.preventDefault();
         });
     });
@@ -311,6 +696,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const tableroTareas = document.querySelector('.tareas-tablero');
     const agendaTareas = document.querySelector('.tareas-agenda');
+    const botonConfiguracionPizarra = document.querySelector('[data-task-settings-button]');
+    const contenidoConfiguracionPizarra = document.querySelector('[data-task-settings-content]');
     document.querySelectorAll('[data-task-view]').forEach((link) => {
         link.addEventListener('click', (event) => {
             if (!tableroTareas || !agendaTareas) return;
@@ -319,6 +706,22 @@ document.addEventListener('DOMContentLoaded', () => {
             if (empresaDestino && selectorEmpresa && selectorEmpresa.value !== empresaDestino) return;
             event.preventDefault();
             const vista = link.dataset.taskView;
+            if (botonConfiguracionPizarra) botonConfiguracionPizarra.hidden = vista === 'agenda';
+            if (contenidoConfiguracionPizarra) contenidoConfiguracionPizarra.hidden = vista === 'agenda';
+            const ventanaAgenda = document.querySelector('#agenda-ventana')?.value || new URL(link.href).searchParams.get('agenda_meses') || '12';
+            const tipoAgenda = document.querySelector('#agenda-tipo')?.value || new URL(link.href).searchParams.get('agenda_tipo') || 'ambos';
+            document.querySelectorAll('.tareas-pizarras-atajos a').forEach((atajo) => {
+                const urlPizarra = new URL(atajo.href);
+                urlPizarra.searchParams.set('vista', vista);
+                if (vista === 'agenda') {
+                    urlPizarra.searchParams.set('agenda_meses', ventanaAgenda);
+                    urlPizarra.searchParams.set('agenda_tipo', tipoAgenda);
+                } else {
+                    urlPizarra.searchParams.delete('agenda_meses');
+                    urlPizarra.searchParams.delete('agenda_tipo');
+                }
+                atajo.href = urlPizarra.toString();
+            });
             document.querySelectorAll('[data-task-view-panel]').forEach((panel) => {
                 panel.hidden = panel.dataset.taskViewPanel !== vista;
             });
@@ -326,7 +729,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (enlaceVista.dataset.taskView === vista) enlaceVista.setAttribute('aria-current', 'page');
                 else enlaceVista.removeAttribute('aria-current');
             });
-            window.history.replaceState({}, '', link.href);
+            const urlVista = new URL(link.href);
+            if (vista === 'agenda') {
+                urlVista.searchParams.set('agenda_meses', ventanaAgenda);
+                urlVista.searchParams.set('agenda_tipo', tipoAgenda);
+            } else {
+                urlVista.searchParams.delete('agenda_meses');
+                urlVista.searchParams.delete('agenda_tipo');
+            }
+            window.history.replaceState({}, '', urlVista.toString());
         });
     });
 
@@ -413,6 +824,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!cardData) return;
         const taskId = cardData.dataset.taskId;
         const boardId = cardData.dataset.boardId;
+        const edicionLimitada = cardData.dataset.modalLimited === '1';
         card.dataset.taskId = taskId;
         const csrfToken = document.querySelector('input[name="csrf_token"]')?.value || '';
         const priorityColors = {
@@ -449,6 +861,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const dialog = document.createElement('dialog');
         dialog.className = 'tareas-modal-edicion';
+        if (edicionLimitada) dialog.classList.add('tareas-modal-edicion-asignada');
         dialog.setAttribute('aria-labelledby', `tareas-modal-titulo-${index}`);
 
         const header = document.createElement('header');
@@ -470,6 +883,30 @@ document.addEventListener('DOMContentLoaded', () => {
         open.title = 'Editar';
         open.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path></svg>';
         open.setAttribute('aria-haspopup', 'dialog');
+        const cardTitle = card.querySelector('h4');
+        const esMantenimiento = /^\s*(servicio\s*[·:-]|demo\s+correctivo)/i.test(cardTitle?.textContent || '');
+        let mantenimiento = null;
+        if (esMantenimiento) {
+            mantenimiento = document.createElement('button');
+            mantenimiento.type = 'button';
+            mantenimiento.className = 'tareas-editar-abrir tareas-mantenimiento-tarjeta';
+            mantenimiento.title = 'Gestionar mantenimiento';
+            mantenimiento.setAttribute('aria-label', 'Gestionar mantenimiento');
+            mantenimiento.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"></path><path d="M14 3v6h6M10 13h6M10 17h6"></path></svg>';
+            mantenimiento.addEventListener('click', async () => {
+                const dialogMantenimiento = document.createElement('dialog');
+                dialogMantenimiento.className = 'tareas-modal-edicion tareas-modal-mantenimiento';
+                dialogMantenimiento.innerHTML = '<header class="tareas-modal-edicion-cabecera"><h2>Informes y revisión de mantenimiento</h2><button type="button" class="tareas-modal-edicion-cerrar" aria-label="Cerrar ventana"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button></header><div class="tareas-modal-mantenimiento-contenido">Cargando informe…</div>';
+                document.body.append(dialogMantenimiento);
+                dialogMantenimiento.querySelector('.tareas-modal-edicion-cerrar').addEventListener('click', () => { dialogMantenimiento.close(); dialogMantenimiento.remove(); });
+                const urlMantenimiento = new URL('controladores/detalle-tarea.php', document.baseURI);
+                urlMantenimiento.searchParams.set('task_id', taskId);
+                urlMantenimiento.searchParams.set('vista', 'servicios');
+                const respuestaMantenimiento = await fetch(urlMantenimiento, { headers: { Accept: 'text/html' } });
+                dialogMantenimiento.querySelector('.tareas-modal-mantenimiento-contenido').innerHTML = respuestaMantenimiento.ok ? await respuestaMantenimiento.text() : 'No se pudo cargar el informe.';
+                dialogMantenimiento.showModal();
+            });
+        }
         let overdueAlert = null;
         if (daysOverdue > 0) {
             overdueAlert = document.createElement('span');
@@ -481,7 +918,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const titleRow = document.createElement('div');
         titleRow.className = 'tareas-card-titulo';
-        const cardTitle = card.querySelector('h4');
         const priorityBadge = document.createElement('span');
         priorityBadge.className = 'tareas-prioridad-badge';
         priorityBadge.dataset.priority = priority;
@@ -497,6 +933,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (overdueAlert) titleRow.append(overdueAlert);
             titleRow.append(open);
         }
+        if (esMantenimiento) titleRow.append(mantenimiento);
 
         const meta = card.querySelector('.tareas-card-meta');
         const cardProgress = document.createElement('div');
@@ -520,7 +957,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (meta) meta.before(cardTime);
 
         const editForm = editor.querySelector('form');
-        if (editForm) {
+        if (editForm && !edicionLimitada) {
             const priorityLabel = document.createElement('label');
             priorityLabel.className = 'tareas-prioridad-control';
             priorityLabel.textContent = 'Prioridad';
@@ -593,6 +1030,11 @@ document.addEventListener('DOMContentLoaded', () => {
             return row;
         };
         checklistItems.forEach((item) => checklistList.append(buildChecklistItem(item)));
+        if (edicionLimitada) {
+            checklist.querySelector('.tareas-checklist-anadir')?.remove();
+            checklist.querySelectorAll('[data-checklist-toggle]').forEach((checkbox) => { checkbox.disabled = true; });
+            checklist.querySelectorAll('[data-checklist-operation="delete"]').forEach((form) => form.remove());
+        }
         paintChecklistProgress(initialTotal, initialDone, initialPercent);
         const firstEditForm = editor.querySelector('form');
         if (firstEditForm) firstEditForm.insertAdjacentElement('afterend', checklist);
@@ -621,11 +1063,70 @@ document.addEventListener('DOMContentLoaded', () => {
 
         editorSummary.remove();
         editor.open = true;
-        dialog.append(header, editor);
+        const seguimiento = document.createElement('details');
+        seguimiento.className = 'tareas-modal-seguimiento';
+        const seguimientoSummary = document.createElement('summary');
+        seguimientoSummary.textContent = 'Comentarios, evidencias, bloqueos e historial';
+        const seguimientoContenido = document.createElement('div');
+        seguimientoContenido.setAttribute('aria-live', 'polite');
+        seguimiento.append(seguimientoSummary, seguimientoContenido);
+        let seguimientoCargado = false;
+        let seguimientoCargando = false;
+        const cargarSeguimiento = async () => {
+            if (seguimientoCargado || seguimientoCargando) return;
+            seguimientoCargando = true;
+            seguimientoContenido.textContent = 'Cargando seguimiento…';
+            try {
+                const url = new URL('controladores/detalle-tarea.php', document.baseURI);
+                url.searchParams.set('task_id', taskId);
+                url.searchParams.set('vista', new URL(window.location.href).searchParams.get('vista') || 'pizarra');
+                const respuesta = await fetch(url, { headers: { Accept: 'text/html' } });
+                if (!respuesta.ok) throw new Error('No se pudo consultar el seguimiento de esta tarea.');
+                seguimientoContenido.innerHTML = await respuesta.text();
+                seguimientoCargado = true;
+                if (seguimientoContenido.querySelector('.tareas-flujo-mantenimiento')) {
+                    title.textContent = 'Editar intervención';
+                    editor.hidden = true;
+                    checklist.remove();
+                    seguimientoSummary.hidden = true;
+                    seguimiento.open = true;
+                }
+            } catch (error) {
+                seguimientoContenido.textContent = error.message + ' Cierra y despliega este apartado para reintentar.';
+            } finally { seguimientoCargando = false; }
+        };
+        seguimiento.addEventListener('toggle', () => { if (seguimiento.open) cargarSeguimiento(); });
+        cargarSeguimiento();
+        seguimientoContenido.addEventListener('submit', async (event) => {
+            const form = event.target.closest('form');
+            if (!form) return;
+            event.preventDefault();
+            const submitter = event.submitter;
+            const data = new FormData(form);
+            if (submitter?.name) data.set(submitter.name, submitter.value);
+            if (submitter) submitter.disabled = true;
+            try {
+                const respuesta = await fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' }, body: data });
+                const resultado = await respuesta.json();
+                if (!respuesta.ok || !resultado.success) throw new Error(resultado.message || 'No se pudo guardar la operación.');
+                const volver = new URL(window.location.href);
+                volver.searchParams.set('editar_tarea', taskId);
+                volver.searchParams.delete('work_task');
+                window.location.assign(volver.toString());
+            } catch (error) {
+                window.alert(error.message);
+                if (submitter) submitter.disabled = false;
+            }
+        });
+        dialog.append(header, editor, seguimiento);
         document.body.append(dialog);
 
         open.addEventListener('click', () => dialog.showModal());
         close.addEventListener('click', () => dialog.close());
+        if (new URL(window.location.href).searchParams.get('editar_tarea') === taskId) {
+            dialog.showModal();
+            seguimiento.open = true;
+        }
         const sendChecklistForm = async (form) => {
             const response = await fetch(form.action || 'controladores/acciones.php', {
                 method: 'POST',
@@ -687,6 +1188,33 @@ document.addEventListener('DOMContentLoaded', () => {
         card.addEventListener('pointerleave', () => card.classList.remove('tareas-card-plegada'));
         dialog.addEventListener('click', (event) => {
             if (event.target === dialog) dialog.close();
+        });
+    });
+
+    document.querySelectorAll('[data-editar-mis-tarea]').forEach((boton) => {
+        boton.addEventListener('click', () => {
+            const taskId = boton.dataset.editarMisTarea;
+            if (!/^\d+$/.test(taskId || '')) return;
+            const source = document.querySelector(`.tareas-card-modal-fuente[data-task-id="${taskId}"]`);
+            source?.querySelector('.tareas-editar-abrir')?.click();
+        });
+    });
+
+    document.querySelectorAll('[data-editar-tarea-proyecto]').forEach((boton) => {
+        boton.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const menu = boton.closest('[data-menu-acciones-panel]');
+            if (menu) {
+                menu.hidden = true;
+                const botonMenu = menu.parentElement?.querySelector('[data-menu-acciones]');
+                botonMenu?.setAttribute('aria-expanded', 'false');
+                botonMenu?.parentElement?.classList.remove('tareas-acciones-menu-arriba');
+            }
+            const taskId = boton.dataset.editarTareaProyecto;
+            if (!/^\d+$/.test(taskId || '')) return;
+            const botonEdicionTarea = document.querySelector(`.tareas-card[data-task-id="${taskId}"] .tareas-editar-abrir`);
+            botonEdicionTarea?.click();
         });
     });
 

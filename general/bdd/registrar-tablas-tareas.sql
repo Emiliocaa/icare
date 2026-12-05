@@ -9,7 +9,10 @@ VALUES
     ('task_lists', 'Columnas de pizarras', TRUE),
     ('task_board_members', 'Accesos a pizarras', TRUE),
     ('task_shared_users', 'Tareas compartidas', TRUE),
-    ('task_annual_plans', 'Planes anuales', TRUE)
+    ('task_annual_plans', 'Planes anuales', TRUE),
+    ('assets', 'Activos', TRUE),
+    ('service_plans', 'Servicios planificados', TRUE),
+    ('service_plan_occurrences', 'Ejecuciones de servicios', TRUE)
 ON DUPLICATE KEY UPDATE nombre = VALUES(nombre), activa = TRUE;
 
 INSERT INTO modulo_tablas (modulo_id, tabla_id, orden)
@@ -20,11 +23,14 @@ SELECT m.id, tp.id,
         WHEN 'task_board_members' THEN 3
         WHEN 'task_shared_users' THEN 4
         WHEN 'task_annual_plans' THEN 5
+        WHEN 'assets' THEN 8
+        WHEN 'service_plans' THEN 9
+        WHEN 'service_plan_occurrences' THEN 10
     END
 FROM modulos m
 CROSS JOIN tablas_panel tp
 WHERE m.codigo = 'task'
-    AND tp.codigo IN ('task_boards', 'task_lists', 'task_board_members', 'task_shared_users', 'task_annual_plans')
+    AND tp.codigo IN ('task_boards', 'task_lists', 'task_board_members', 'task_shared_users', 'task_annual_plans', 'assets', 'service_plans', 'service_plan_occurrences')
 ON DUPLICATE KEY UPDATE orden = VALUES(orden);
 
 -- Departamentos es un dato común de Panel Icare, compartido entre módulos.
@@ -43,6 +49,17 @@ SELECT u.id, tp.id, TRUE, FALSE, FALSE, FALSE
 FROM users u
 CROSS JOIN tablas_panel tp
 WHERE tp.codigo IN ('departamentos', 'task_boards', 'task_lists', 'task_board_members', 'task_shared_users', 'task_annual_plans')
+ON DUPLICATE KEY UPDATE puede_leer = TRUE;
+
+-- Los activos y los planes de servicio contienen informacion empresarial; solo
+-- administracion recibe lectura en el visor generico de Setting.
+INSERT INTO usuario_tabla_permisos
+    (user_id, tabla_id, puede_leer, puede_crear, puede_editar, puede_eliminar)
+SELECT u.id, tp.id, TRUE, FALSE, FALSE, FALSE
+FROM users u
+INNER JOIN `role` r ON r.id_role = u.id_role AND r.`role` = 'administrador'
+CROSS JOIN tablas_panel tp
+WHERE tp.codigo IN ('assets', 'service_plans', 'service_plan_occurrences')
 ON DUPLICATE KEY UPDATE puede_leer = TRUE;
 
 DELETE mt FROM modulo_tablas mt

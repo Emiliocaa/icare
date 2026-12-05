@@ -263,6 +263,21 @@ try {
             $valor .= ':00';
         }
 
+        if ($tabla === 'departamentos' && $campo === 'responsible_user_id' && $valor !== null) {
+            $responsableDepartamento = $conn->prepare('SELECT 1
+                FROM usuario_empresa ue
+                INNER JOIN users u ON u.id = ue.user_id
+                WHERE ue.user_id = :user_id AND ue.empresa_id = :empresa_id AND u.activo = TRUE
+                LIMIT 1');
+            $responsableDepartamento->execute([
+                'user_id' => $valor,
+                'empresa_id' => (int) $registro['empresa_id'],
+            ]);
+            if (!$responsableDepartamento->fetchColumn()) {
+                $responder(400, ['success' => false, 'message' => 'El responsable debe ser un usuario activo vinculado a la empresa del departamento.']);
+            }
+        }
+
         if ($valor !== null && preg_match('/^enum\((.*)\)$/i', $tipoOriginal, $coincidencia)) {
             preg_match_all("/'((?:\\\\.|[^'])*)'/", $coincidencia[1], $opciones);
             $opcionesEnum = array_map(static fn(string $opcion): string => stripcslashes($opcion), $opciones[1]);
@@ -297,6 +312,11 @@ try {
     $actualizado = $seleccion->fetch();
     if (!$actualizado) {
         $responder(404, ['success' => false, 'message' => 'No se pudo recuperar el registro actualizado.']);
+    }
+    if ($tabla === 'departamentos' && array_key_exists('responsible_user_id', $actualizado)) {
+        $nombreResponsable = $conn->prepare('SELECT CONCAT_WS(" ", name, surnames) FROM users WHERE id = :user_id');
+        $nombreResponsable->execute(['user_id' => $actualizado['responsible_user_id']]);
+        $actualizado['responsible_user_label'] = (string) ($nombreResponsable->fetchColumn() ?: '');
     }
     unset($actualizado['password'], $actualizado['token_hash']);
     $responder(200, ['success' => true, 'message' => 'Los cambios se han guardado.', 'registro' => $actualizado]);

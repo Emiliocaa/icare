@@ -1471,6 +1471,18 @@ footer a {
     font-size: 12px;
 }
 
+.panel-sin-cabecera {
+    --panel-cabecera-altura: 0px;
+}
+
+.panel-sin-cabecera .panel-estructura {
+    min-height: 100vh;
+}
+
+.panel-sin-cabecera .panel-menu {
+    top: 0;
+}
+
 .panel-menu {
     position: fixed;
     z-index: 35;
@@ -1542,6 +1554,62 @@ footer a {
 .panel-menu-toggle svg {
     width: 1.375rem;
     height: 1.375rem;
+}
+
+.panel-menu-salir {
+    width: 100%;
+    margin: 0 0 .25rem;
+}
+
+.panel-menu-salir button {
+    display: flex;
+    width: 100%;
+    min-height: 2.25rem;
+    align-items: center;
+    justify-content: flex-start;
+    gap: .55rem;
+    padding: .4rem .6rem;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-pequeno);
+    background: var(--superficie);
+    color: var(--texto);
+    cursor: pointer;
+    font: inherit;
+    font-weight: 650;
+    text-align: left;
+}
+
+.panel-menu-salir button:hover,
+.panel-menu-salir button:focus-visible {
+    border-color: #e8b6b1;
+    background: #fff0ee;
+    color: #a8322b;
+}
+
+.panel-menu-salir svg {
+    width: 1.125rem;
+    height: 1.125rem;
+    flex: 0 0 1.125rem;
+}
+
+.panel-selector-empresa-lateral {
+    display: grid;
+    width: 100%;
+    gap: .25rem;
+    margin: .25rem 0;
+}
+
+.panel-selector-empresa-lateral label {
+    font-size: .72rem;
+}
+
+.panel-selector-empresa-lateral select {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 2.2rem;
+    padding: .35rem .45rem;
+    font: inherit;
 }
 
 .panel-menu-enlace,
@@ -1665,6 +1733,25 @@ footer a {
 
 .panel-menu-colapsado .panel-menu-modulos {
     padding-left: 0;
+}
+
+.panel-menu-colapsado .panel-menu-salir button {
+    justify-content: center;
+    padding-inline: .4rem;
+}
+
+.panel-menu-colapsado .panel-menu-salir-texto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+}
+
+.panel-menu-colapsado .panel-selector-empresa-lateral {
+    display: none;
 }
 
 .panel-contenido {

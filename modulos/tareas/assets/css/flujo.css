@@ -1,0 +1,39 @@
+.tareas-seguimiento{margin:.5rem 0;padding:.45rem .65rem;border:1px solid #d5e0d9;border-radius:.55rem;background:#f4f8f5;font-size:.78rem}
+.tareas-seguimiento>summary{cursor:pointer;font-weight:700;color:#315d46}
+.tareas-flujo-form{display:flex;flex-wrap:wrap;align-items:end;gap:.45rem;margin:.5rem 0}
+.tareas-flujo-form label{display:grid;min-width:9rem;flex:1;gap:.2rem;font-weight:600}
+.tareas-flujo-form input,.tareas-flujo-form select,.tareas-flujo-form textarea{box-sizing:border-box;width:100%;min-width:0;padding:.3rem .4rem;border:1px solid #bacdc1;border-radius:.4rem;background:#fff;color:#203b34;font:inherit;font-weight:400}
+.tareas-flujo-informe{padding:.65rem;background:#fff;border:1px solid #d5e0d9;border-radius:.5rem;overflow:auto}
+.tareas-flujo-informe header{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+.tareas-flujo-informe h3{margin:.2rem 0;font-size:.9rem}
+.tareas-flujo-informe-campos fieldset{width:100%;border:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.5rem;padding:0}
+.tareas-flujo-informe .flujo-ancho{grid-column:1/-1}
+.tareas-flujo-informe table{width:100%;border-collapse:collapse;font-size:.72rem}
+.tareas-flujo-informe td,.tareas-flujo-informe th{padding:.3rem;border:1px solid #d5e0d9;text-align:left;overflow-wrap:anywhere;max-width:28rem}
+.tareas-flujo-alerta{color:#ae302a;font-weight:700}
+.tareas-modal-seguimiento{margin:.5rem .65rem;padding:.4rem;border:1px solid #d5e0d9;border-radius:.5rem;background:#f4f8f5;font-size:.78rem}
+.tareas-modal-seguimiento>summary{cursor:pointer;font-weight:700;color:#315d46}
+.tareas-modal-seguimiento .tareas-flujo-informe{margin-top:.4rem;padding:.4rem}
+.tareas-modal-seguimiento .tareas-flujo-form{margin:.35rem 0}
+.tareas-modal-seguimiento .boton{min-height:1.75rem;padding:.25rem .45rem;font-size:.74rem}
+@media print{
+ body:has(.tareas-seguimiento>.tareas-flujo-informe) *{visibility:hidden!important}
+ .tareas-seguimiento>.tareas-flujo-informe,.tareas-seguimiento>.tareas-flujo-informe *{visibility:visible!important}
+ .tareas-seguimiento>.tareas-flujo-informe{position:absolute;top:0;left:0;width:100%;border:0;overflow:visible}
+ .tareas-seguimiento>.tareas-flujo-informe button,.tareas-seguimiento>.tareas-flujo-informe form:not(.tareas-flujo-informe-campos){display:none!important}
+ .tareas-seguimiento>.tareas-flujo-informe input,.tareas-seguimiento>.tareas-flujo-informe textarea{color:#000!important;opacity:1}
+}
+.tareas-avisos-personales > p {
+    margin: 0;
+    padding: .32rem .8rem .32rem 1.55rem;
+    font-size: .85rem;
+    line-height: 1.4;
+}
+
+.tareas-avisos-personales > p + p {
+    border-top: 1px solid #d5e0d9;
+}
+
+.tareas-avisos-personales > p > a {
+    font-size: inherit;
+}

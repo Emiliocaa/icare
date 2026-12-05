@@ -8,8 +8,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_SESSION['user_id'])) {
 }
 
 require_once dirname(__DIR__, 3) . '/general/bdd/conexion.php';
+require_once __DIR__ . '/flujo.php';
 
 $usuarioId = (int) $_SESSION['user_id'];
+$conn->exec('SET @icare_actor = ' . $usuarioId);
 $usuarioConsulta = $conn->prepare(
     "SELECT u.id, r.`role` AS rol
     FROM users u INNER JOIN `role` r ON r.id_role = u.id_role
@@ -97,6 +99,7 @@ $tablero = static function (int $boardId) use ($conn, $usuarioId, $esAdmin): ?ar
         'user_company' => $usuarioId,
     ]);
     $row = $stmt->fetch();
+    if ($row && flujoResponsable($conn,$usuarioId,(int)$row['empresa_id'],(int)$row['departamento_id'],$esAdmin)) $row['nivel']='gestor';
     return $row && $row['nivel'] !== null ? $row : null;
 };
 $proyectoVisible = static function (int $projectId) use ($conn, $usuarioId, $esAdmin): ?array {
@@ -108,8 +111,8 @@ $proyectoVisible = static function (int $projectId) use ($conn, $usuarioId, $esA
     $stmt->execute(['project' => $projectId, 'admin' => $esAdmin ? 1 : 0, 'user_id' => $usuarioId]);
     return $stmt->fetch() ?: null;
 };
-$puedeGestionarProyecto = static function (?array $project) use ($usuarioId, $esAdmin): bool {
-    return $project !== null && ($esAdmin || (int) ($project['created_by'] ?? 0) === $usuarioId || (int) ($project['responsible_user_id'] ?? 0) === $usuarioId);
+$puedeGestionarProyecto = static function (?array $project) use ($conn, $usuarioId, $esAdmin): bool {
+    return $project !== null && flujoResponsable($conn,$usuarioId,(int)$project['empresa_id'],(int)$project['departamento_id'],$esAdmin);
 };
 $guardarCodigoProyecto = static function (int $projectId) use ($conn): void {
     $codigo = 'PY' . str_pad((string) $projectId, 3, '0', STR_PAD_LEFT);
@@ -119,14 +122,43 @@ $guardarCodigoProyecto = static function (int $projectId) use ($conn): void {
 $redirigir = static function (?int $boardId = null) use ($int): void {
     if (!$boardId) $boardId = $int('board_id') ?: null;
     if ($boardId) $_SESSION['task_board_id'] = $boardId;
-    $vista = in_array($_POST['return_view'] ?? '', ['proyectos', 'agenda'], true) ? (string) $_POST['return_view'] : '';
-    if ($boardId && $vista !== 'proyectos') $_SESSION['task_flash_position'] = 'board';
+    $vista = in_array($_POST['return_view'] ?? '', ['proyectos', 'agenda', 'mis-tareas', 'servicios'], true) ? (string) $_POST['return_view'] : '';
+    if ($boardId && !in_array($vista, ['proyectos', 'mis-tareas', 'servicios'], true)) $_SESSION['task_flash_position'] = 'board';
     else unset($_SESSION['task_flash_position']);
-    header('Location: ../index.php?modulo=' . (int) ($_SESSION['modulo_id'] ?? 0) . ($vista !== '' ? '&vista=' . rawurlencode($vista) : ''), true, 303);
+    $activoAbrir = $vista === 'servicios' ? $int('asset_id') : 0;
+    header('Location: ../index.php?modulo=' . (int) ($_SESSION['modulo_id'] ?? 0) . ($vista !== '' ? '&vista=' . rawurlencode($vista) : '') . ($activoAbrir > 0 ? '&activo=' . $activoAbrir : ''), true, 303);
     exit;
 };
 
 try {
+    require __DIR__ . '/flujo-acciones.php';
+    // Los permisos del servidor se aplican también a envíos directos y al arrastre.
+    if ($accion==='crear_proyecto' && !flujoResponsable($conn,$usuarioId,$int('empresa_id'),$int('departamento_id'),$esAdmin)) throw new RuntimeException('Solo el responsable del departamento puede crear proyectos.');
+    if ($accion==='actualizar_proyecto') {
+        $proyectoDestino=$proyectoVisible($int('project_id'));
+        if ($proyectoDestino && !flujoResponsable($conn,$usuarioId,(int)$proyectoDestino['empresa_id'],$int('departamento_id'),$esAdmin)) throw new RuntimeException('El proyecto debe permanecer en un departamento que puedas gestionar.');
+    }
+    if (in_array($accion,['crear_activo','actualizar_activo','cambiar_estado_activo','crear_servicio','actualizar_servicio','cambiar_estado_servicio'],true)) {
+        $department=$int('departamento_id'); $company=$int('empresa_id');
+        if ($int('asset_id')) { $q=$conn->prepare('SELECT empresa_id,departamento_id FROM assets WHERE id=?'); $q->execute([$int('asset_id')]); $scope=$q->fetch(); if ($scope) { $company=(int)$scope['empresa_id']; $department=(int)$scope['departamento_id']; } }
+        elseif ($int('service_plan_id')) { $q=$conn->prepare('SELECT a.empresa_id,a.departamento_id FROM service_plans sp INNER JOIN assets a ON a.id=sp.asset_id WHERE sp.id=?'); $q->execute([$int('service_plan_id')]); $scope=$q->fetch(); if ($scope) { $company=(int)$scope['empresa_id']; $department=(int)$scope['departamento_id']; } }
+        if (!flujoResponsable($conn,$usuarioId,$company,$department,$esAdmin)) throw new RuntimeException('Solo el responsable del departamento puede gestionar activos y planes de servicio.');
+        if ($int('departamento_id') && !flujoResponsable($conn,$usuarioId,$company,$int('departamento_id'),$esAdmin)) throw new RuntimeException('No eres responsable del departamento de destino.');
+    }
+    if ($int('task_id') && in_array($accion,['archivar_tarea','mover_tarea','actualizar_tarea','actualizar_tarea_asignada','gestionar_paso','actualizar_tarea_correctiva'],true)) {
+        $scopeTask=flujoTarea($conn,$int('task_id'));
+        if (!$scopeTask || !flujoPuedeEjecutar($conn,$scopeTask,$usuarioId,$esAdmin)) throw new RuntimeException('Solo el usuario asignado, el responsable o administración puede modificar este trabajo.');
+        if ($scopeTask['validated_at'] && $accion!=='archivar_tarea') throw new RuntimeException('El informe está validado. El responsable debe devolverlo antes de modificar el trabajo.');
+        if ($accion==='archivar_tarea' && !flujoPuedeArchivar($conn,$scopeTask,$usuarioId,$esAdmin)) throw new RuntimeException('Solo el responsable puede archivar un trabajo hecho; las intervenciones deben estar validadas.');
+        if ($accion==='mover_tarea' && $int('list_id') && $int('list_id')!==(int)$scopeTask['list_id']) {
+            if (!flujoSinBloqueos($conn,(int)$scopeTask['id']) || trim((string)$scopeTask['blocked_reason'])!=='') throw new RuntimeException('El trabajo está bloqueado. Resuelve sus dependencias antes de moverlo.');
+            $q=$conn->prepare('SELECT nombre FROM task_lists WHERE id=?'); $q->execute([$int('list_id')]); $targetName=$q->fetchColumn();
+            if (flujoMantenimiento($scopeTask) && in_array(mb_strtolower(trim((string)$targetName)),['hecho','done','completado','completada'],true)) {
+                $q=$conn->prepare("SELECT 1 FROM task_execution_reports WHERE task_id=? AND review_state='submitted'"); $q->execute([$scopeTask['id']]);
+                if (!$q->fetchColumn()) throw new RuntimeException('Envía el informe de intervención antes de pasar a Hecho. Abre Seguimiento y revisión.');
+            }
+        }
+    }
     if ($accion === 'añadir_contenido_proyecto') {
         $projectId = $int('project_id');
         $project = $projectId ? $proyectoVisible($projectId) : null;
@@ -162,7 +194,7 @@ try {
             $moneda = strtoupper(trim((string) ($_POST['currency'] ?? 'EUR')));
             if (!in_array($prioridadProyecto, ['low', 'medium', 'high'], true) || mb_strlen($objetivo) > 4000 || !preg_match('/^[A-Z]{3}$/', $moneda)) throw new RuntimeException('Revisa la importancia y los objetivos del proyecto hijo.');
             foreach ([$costeObjetivo, $precioObjetivo] as $importe) if ($importe !== '' && (!is_numeric(str_replace(',', '.', $importe)) || (float) str_replace(',', '.', $importe) < 0)) throw new RuntimeException('Indica objetivos económicos válidos.');
-            $departamentoId = $int('departamento_id');
+            $departamentoId = $int('departamento_id') ?: (int)$project['departamento_id'];
             $responsableId = $int('responsible_user_id');
             $fechaInicio = trim((string) ($_POST['start_at'] ?? ''));
             $fechaLimite = trim((string) ($_POST['due_at'] ?? ''));
@@ -174,6 +206,7 @@ try {
                 $check->execute(['department' => $departamentoId, 'company' => (int) $project['empresa_id']]);
                 if (!$check->fetchColumn()) throw new RuntimeException('El departamento debe pertenecer a la empresa del proyecto.');
             }
+            if (!flujoResponsable($conn,$usuarioId,(int)$project['empresa_id'],$departamentoId,$esAdmin)) throw new RuntimeException('El proyecto hijo debe pertenecer a un departamento que puedas gestionar.');
             if ($responsableId) {
                 $check = $conn->prepare('SELECT 1 FROM usuario_empresa WHERE user_id = :user AND empresa_id = :company');
                 $check->execute(['user' => $responsableId, 'company' => (int) $project['empresa_id']]);
@@ -321,6 +354,10 @@ try {
         foreach ($idsRama as $idRama) $historialProyecto->execute(['project' => $idRama, 'user' => $usuarioId]);
         $idsTareasArchivar = array_values(array_filter($tareasActivas, static fn(int $idTarea): bool => !isset($tareasCompartidas[$idTarea])));
         $tareasArchivadas = 0;
+        foreach ($idsTareasArchivar as $idComprobar) {
+            $trabajoComprobar=flujoTarea($conn,$idComprobar);
+            if (!$trabajoComprobar || !flujoPuedeArchivar($conn,$trabajoComprobar,$usuarioId,$esAdmin)) throw new RuntimeException('La rama contiene trabajos sin terminar, intervenciones sin validar o trabajos de otro departamento. Su responsable debe revisarlos antes de archivar.');
+        }
         if ($idsTareasArchivar) {
             $parametrosArchivar = [];
             $marcadoresArchivar = [];
@@ -336,7 +373,7 @@ try {
         }
         $conn->commit();
 
-        $mensaje = 'Proyecto desactivado junto con ' . max(0, $proyectosDesactivados - 1) . ' proyectos hijos.';
+        $mensaje = 'Proyecto archivado junto con ' . max(0, $proyectosDesactivados - 1) . ' proyectos hijos.';
         $mensaje .= ' Se archivaron ' . $tareasArchivadas . ' tareas exclusivas.';
         if ($tareasCompartidas) $mensaje .= ' ' . count($tareasCompartidas) . ' tareas compartidas con otros proyectos se conservaron activas.';
         $_SESSION['task_flash'] = $mensaje;
@@ -366,7 +403,10 @@ try {
                 ))');
             $stmt->execute($parametros);
             $pendientes = (int) $stmt->fetchColumn();
-            if ($pendientes) throw new RuntimeException('No se puede completar: quedan ' . $pendientes . ' tareas activas sin finalizar en el proyecto o sus hijos.');
+            if ($pendientes) throw new RuntimeException('No se puede marcar como completado: quedan ' . $pendientes . ' tareas activas fuera de Hecho en el proyecto o sus hijos.');
+            $qRevision=$conn->prepare('SELECT t.id FROM project_tasks pt INNER JOIN tasks t ON t.id=pt.task_id WHERE pt.project_id IN (' . $sqlIds . ') AND t.archived_at IS NULL AND (t.service_plan_id IS NOT NULL OR t.maintenance_type="corrective") AND t.validated_at IS NULL');
+            $qRevision->execute($parametros);
+            if ($qRevision->fetchColumn()) throw new RuntimeException('Hay intervenciones pendientes de validación por Mantenimiento.');
             $stmt = $conn->prepare('SELECT COUNT(*) FROM project_tasks pt INNER JOIN tasks t ON t.id = pt.task_id WHERE pt.project_id IN (' . $sqlIds . ') AND t.archived_at IS NULL');
             $stmt->execute($parametros);
             if ((int) $stmt->fetchColumn() === 0) throw new RuntimeException('Añade tareas activas antes de completar el proyecto.');
@@ -376,7 +416,7 @@ try {
             $stmt = $conn->prepare("INSERT INTO project_status_history (project_id, status, changed_by) VALUES (:project, 'completed', :user)");
             $stmt->execute(['project' => $projectId, 'user' => $usuarioId]);
             $conn->commit();
-            $_SESSION['task_flash'] = 'Proyecto completado; sigue visible y se conserva el historial.';
+            $_SESSION['task_flash'] = 'Proyecto marcado como completado; sigue visible y se conserva el historial.';
         } else {
             if (empty($project['completed_at'])) throw new RuntimeException('El proyecto no está completado.');
             $conn->beginTransaction();
@@ -386,6 +426,259 @@ try {
             $stmt->execute(['project' => $projectId, 'user' => $usuarioId]);
             $conn->commit();
             $_SESSION['task_flash'] = 'Proyecto reabierto; se conserva el historial.';
+        }
+        $redirigir();
+    }
+
+    if ($accion === 'crear_tarea_correctiva') {
+        $assetId = $int('asset_id');
+        $stmt = $conn->prepare('SELECT id, empresa_id, active FROM assets WHERE id = :id LIMIT 1');
+        $stmt->execute(['id' => $assetId]);
+        $activoCorrectivo = $stmt->fetch();
+        if (!$activoCorrectivo || !$activoCorrectivo['active'] || !$empresaPermitida((int) $activoCorrectivo['empresa_id'])) {
+            throw new RuntimeException('Selecciona un activo activo de una empresa autorizada.');
+        }
+
+        $listId = $int('list_id');
+        $stmt = $conn->prepare("SELECT l.id, l.board_id, l.nombre, b.empresa_id
+            FROM task_lists l INNER JOIN task_boards b ON b.id = l.board_id
+            WHERE l.id = :list AND b.empresa_id = :empresa AND b.activo = TRUE
+                AND LOWER(TRIM(l.nombre)) NOT IN ('hecho', 'hecha', 'completado', 'completada', 'finalizado', 'finalizada', 'done')
+            LIMIT 1");
+        $stmt->execute(['list' => $listId, 'empresa' => (int) $activoCorrectivo['empresa_id']]);
+        $destinoCorrectivo = $stmt->fetch();
+        $boardCorrectivo = $destinoCorrectivo ? $tablero((int) $destinoCorrectivo['board_id']) : null;
+        if (!$destinoCorrectivo || !$boardCorrectivo || $boardCorrectivo['nivel'] === 'lector') {
+            throw new RuntimeException('Selecciona una columna editable de una pizarra de la misma empresa del activo.');
+        }
+
+        $titulo = trim((string) ($_POST['title'] ?? ''));
+        $descripcion = trim((string) ($_POST['description'] ?? ''));
+        $fechaInicio = trim((string) ($_POST['start_at'] ?? ''));
+        $fechaLimite = trim((string) ($_POST['due_at'] ?? ''));
+        $prioridad = (string) ($_POST['priority'] ?? 'medium');
+        $responsableId = $int('assigned_user_id');
+        if ($titulo === '' || mb_strlen($titulo) > 100 || mb_strlen($descripcion) > 1000) throw new RuntimeException('Revisa el título y la descripción de la intervención.');
+        if (!$fechaLimiteValida($fechaLimite)) throw new RuntimeException('Indica una fecha límite válida para la tarea correctiva.');
+        if ($fechaInicio !== '' && (!$fechaLimiteValida($fechaInicio) || $fechaInicio > $fechaLimite)) throw new RuntimeException('La fecha de inicio no es válida o supera la fecha límite.');
+        if (!in_array($prioridad, ['low', 'medium', 'high'], true)) throw new RuntimeException('Selecciona una importancia válida.');
+        if ($responsableId) {
+            $stmt = $conn->prepare('SELECT 1 FROM usuario_empresa WHERE user_id = :user AND empresa_id = :empresa');
+            $stmt->execute(['user' => $responsableId, 'empresa' => (int) $activoCorrectivo['empresa_id']]);
+            if (!$stmt->fetchColumn()) throw new RuntimeException('El usuario asignado debe pertenecer a la empresa del activo.');
+        }
+
+        $conn->beginTransaction();
+        $stmt = $conn->prepare("INSERT INTO tasks
+            (title, description, user_id, created_by, assigned_user_id, board_id, list_id, start_at, due_at, position, priority, asset_id, maintenance_type)
+            SELECT :title, :description, :legacy_user, :creator, :assignee, :board, :list, :start_at, :due, COALESCE(MAX(position), -1) + 1, :priority, :asset, 'corrective'
+            FROM tasks WHERE board_id = :board_max AND list_id = :list_max");
+        $stmt->execute([
+            'title' => $titulo,
+            'description' => $descripcion,
+            'legacy_user' => $responsableId ?: $usuarioId,
+            'creator' => $usuarioId,
+            'assignee' => $responsableId ?: null,
+            'board' => (int) $destinoCorrectivo['board_id'],
+            'list' => $listId,
+            'start_at' => $fechaInicio ?: null,
+            'due' => $fechaLimite . ' 23:59:59',
+            'priority' => $prioridad,
+            'asset' => $assetId,
+            'board_max' => (int) $destinoCorrectivo['board_id'],
+            'list_max' => $listId,
+        ]);
+        $taskIdCorrectiva = (int) $conn->lastInsertId();
+        $pasosCorrectivos = ['Estudio', 'Preparación', 'Ejecución', 'Feedback', 'Negociación', 'Solución de problemas', 'Cierre'];
+        $insertarPasoCorrectivo = $conn->prepare('INSERT INTO task_checklist_items (task_id, nombre, position, es_fijo) VALUES (:task, :nombre, :position, TRUE)');
+        foreach ($pasosCorrectivos as $posicion => $pasoCorrectivo) {
+            $insertarPasoCorrectivo->execute(['task' => $taskIdCorrectiva, 'nombre' => $pasoCorrectivo, 'position' => $posicion]);
+        }
+        $conn->commit();
+        $_SESSION['task_flash'] = 'Tarea correctiva creada y vinculada al activo.';
+        $redirigir((int) $destinoCorrectivo['board_id']);
+    }
+
+    if ($accion === 'actualizar_tarea_correctiva') {
+        $taskId = $int('task_id');
+        $assetId = $int('asset_id');
+        $stmt = $conn->prepare("SELECT t.*, b.empresa_id FROM tasks t
+            INNER JOIN task_boards b ON b.id = t.board_id
+            WHERE t.id = :task AND t.asset_id = :asset AND t.maintenance_type = 'corrective' AND t.archived_at IS NULL LIMIT 1");
+        $stmt->execute(['task' => $taskId, 'asset' => $assetId]);
+        $correctivo = $stmt->fetch();
+        if (!$correctivo || !$empresaPermitida((int) $correctivo['empresa_id'])) throw new RuntimeException('La intervención correctiva ya no está disponible.');
+        $board = $tablero((int) $correctivo['board_id']);
+        if (!$board || $board['nivel'] === 'lector') throw new RuntimeException('No tienes permiso para editar esta intervención.');
+        $titulo = trim((string) ($_POST['title'] ?? ''));
+        $descripcion = trim((string) ($_POST['description'] ?? ''));
+        $fechaInicio = trim((string) ($_POST['start_at'] ?? ''));
+        $fechaLimite = trim((string) ($_POST['due_at'] ?? ''));
+        $prioridad = (string) ($_POST['priority'] ?? 'medium');
+        $responsableId = $int('assigned_user_id');
+        if ($titulo === '' || mb_strlen($titulo) > 100 || mb_strlen($descripcion) > 1000) throw new RuntimeException('Revisa el título y la descripción de la intervención.');
+        if (!$fechaLimiteValida($fechaLimite)) throw new RuntimeException('Indica una fecha límite válida.');
+        if ($fechaInicio !== '' && (!$fechaLimiteValida($fechaInicio) || $fechaInicio > $fechaLimite)) throw new RuntimeException('La fecha de inicio no es válida o supera la fecha límite.');
+        if (!in_array($prioridad, ['low', 'medium', 'high'], true)) throw new RuntimeException('Selecciona una importancia válida.');
+        if ($responsableId) {
+            $stmt = $conn->prepare('SELECT 1 FROM usuario_empresa WHERE user_id = :user AND empresa_id = :empresa');
+            $stmt->execute(['user' => $responsableId, 'empresa' => (int) $correctivo['empresa_id']]);
+            if (!$stmt->fetchColumn()) throw new RuntimeException('El usuario asignado debe pertenecer a la empresa del activo.');
+        }
+        $stmt = $conn->prepare('UPDATE tasks SET title = :title, description = :description, assigned_user_id = :assignee, user_id = COALESCE(:legacy_user, user_id), start_at = :start_at, due_at = :due, priority = :priority WHERE id = :task AND asset_id = :asset');
+        $stmt->execute(['title' => $titulo, 'description' => $descripcion, 'assignee' => $responsableId ?: null, 'legacy_user' => $responsableId ?: null, 'start_at' => $fechaInicio ?: null, 'due' => $fechaLimite . ' 23:59:59', 'priority' => $prioridad, 'task' => $taskId, 'asset' => $assetId]);
+        $_SESSION['task_flash'] = 'Intervención correctiva actualizada.';
+        $_POST['return_view'] = 'servicios';
+        $redirigir((int) $correctivo['board_id']);
+    }
+
+    if (in_array($accion, ['crear_activo', 'actualizar_activo', 'cambiar_estado_activo'], true)) {
+        $assetId = $int('asset_id');
+        $asset = null;
+        if ($assetId) {
+            $stmt = $conn->prepare('SELECT * FROM assets WHERE id = :id LIMIT 1');
+            $stmt->execute(['id' => $assetId]);
+            $asset = $stmt->fetch() ?: null;
+            if (!$asset || !$empresaPermitida((int) $asset['empresa_id'])) throw new RuntimeException('No tienes acceso a ese activo.');
+        }
+        $empresaId = $asset ? (int) $asset['empresa_id'] : $int('empresa_id');
+        if (!$empresaPermitida($empresaId)) throw new RuntimeException('No tienes acceso a esa empresa.');
+        $puedeGestionar = flujoResponsable($conn,$usuarioId,$empresaId,(int)($asset['departamento_id']??$int('departamento_id')),$esAdmin);
+        if (!$puedeGestionar) {
+            $stmt = $conn->prepare("SELECT 1 FROM task_boards b INNER JOIN task_board_members bm ON bm.board_id = b.id
+                WHERE b.empresa_id = :empresa AND b.activo = TRUE AND bm.user_id = :user AND bm.access_level IN ('editor', 'gestor') LIMIT 1");
+            $stmt->execute(['empresa' => $empresaId, 'user' => $usuarioId]);
+            $puedeGestionar = (bool) $stmt->fetchColumn();
+        }
+        if (!$puedeGestionar) throw new RuntimeException('Solo administración o una persona editora de la empresa puede gestionar activos.');
+        if ($accion === 'cambiar_estado_activo') {
+            $activo = (int) ($_POST['active'] ?? 0) === 1;
+            if (!$activo) {
+                $stmt = $conn->prepare('SELECT COUNT(*) FROM assets WHERE parent_asset_id = :id AND active = TRUE');
+                $stmt->execute(['id' => $assetId]);
+                if ((int) $stmt->fetchColumn() > 0) throw new RuntimeException('Desactiva primero los componentes activos de este activo.');
+                $stmt = $conn->prepare('SELECT COUNT(*) FROM service_plans WHERE asset_id = :id AND active = TRUE');
+                $stmt->execute(['id' => $assetId]);
+                if ((int) $stmt->fetchColumn() > 0) throw new RuntimeException('Pausa primero los servicios periódicos de este activo.');
+            }
+            $stmt = $conn->prepare('UPDATE assets SET active = :active WHERE id = :id');
+            $stmt->execute(['active' => $activo ? 1 : 0, 'id' => $assetId]);
+            $_SESSION['task_flash'] = $activo ? 'Activo reactivado.' : 'Activo desactivado; su historial se conserva.';
+            $redirigir();
+        }
+        $nombre = trim((string) ($_POST['name'] ?? ''));
+        $codigo = trim((string) ($_POST['code'] ?? ''));
+        $tipo = trim((string) ($_POST['asset_type'] ?? 'equipo'));
+        $ubicacion = trim((string) ($_POST['location'] ?? ''));
+        $fabricante = trim((string) ($_POST['manufacturer'] ?? ''));
+        $modelo = trim((string) ($_POST['model'] ?? ''));
+        $serie = trim((string) ($_POST['serial_number'] ?? ''));
+        $notas = trim((string) ($_POST['notes'] ?? ''));
+        $departamentoId = $int('departamento_id');
+        $padreId = $int('parent_asset_id');
+        $fechaAlta = trim((string) ($_POST['installed_at'] ?? ''));
+        if ($nombre === '' || mb_strlen($nombre) > 150 || mb_strlen($codigo) > 40 || mb_strlen($tipo) > 60 || mb_strlen($ubicacion) > 180 || mb_strlen($fabricante) > 120 || mb_strlen($modelo) > 120 || mb_strlen($serie) > 120 || mb_strlen($notas) > 5000) throw new RuntimeException('Revisa los datos del activo.');
+        if ($fechaAlta !== '' && !$fechaLimiteValida($fechaAlta)) throw new RuntimeException('La fecha de alta del activo no es válida.');
+        if ($departamentoId) {
+            $stmt = $conn->prepare('SELECT 1 FROM departamentos WHERE id = :id AND empresa_id = :empresa AND activo = TRUE');
+            $stmt->execute(['id' => $departamentoId, 'empresa' => $empresaId]);
+            if (!$stmt->fetchColumn()) throw new RuntimeException('El departamento debe pertenecer a la empresa del activo.');
+        }
+        if ($padreId) {
+            $stmt = $conn->prepare('SELECT empresa_id FROM assets WHERE id = :id AND active = TRUE');
+            $stmt->execute(['id' => $padreId]);
+            if ((int) $stmt->fetchColumn() !== $empresaId || $padreId === $assetId) throw new RuntimeException('El activo padre debe estar activo y pertenecer a la misma empresa.');
+            $buscarPadre = $conn->prepare('SELECT parent_asset_id FROM assets WHERE id = :id AND empresa_id = :empresa');
+            $actualId = $padreId;
+            $visitadosPadre = [];
+            while ($actualId && !isset($visitadosPadre[$actualId])) {
+                if ($actualId === $assetId) throw new RuntimeException('No se puede crear una jerarquía circular de activos.');
+                $visitadosPadre[$actualId] = true;
+                $buscarPadre->execute(['id' => $actualId, 'empresa' => $empresaId]);
+                $actualId = (int) $buscarPadre->fetchColumn();
+            }
+        }
+        $datos = ['departamento' => $departamentoId ?: null, 'padre' => $padreId ?: null, 'codigo' => $codigo ?: null, 'nombre' => $nombre, 'tipo' => $tipo ?: 'equipo', 'ubicacion' => $ubicacion ?: null, 'fabricante' => $fabricante ?: null, 'modelo' => $modelo ?: null, 'serie' => $serie ?: null, 'alta' => $fechaAlta ?: null, 'notas' => $notas ?: null];
+        if ($accion === 'crear_activo') {
+            $stmt = $conn->prepare('INSERT INTO assets (empresa_id, departamento_id, parent_asset_id, code, name, asset_type, location, manufacturer, model, serial_number, installed_at, notes, created_by) VALUES (:empresa, :departamento, :padre, :codigo, :nombre, :tipo, :ubicacion, :fabricante, :modelo, :serie, :alta, :notas, :creador)');
+            $stmt->execute(['empresa' => $empresaId] + $datos + ['creador' => $usuarioId]);
+            $_SESSION['task_flash'] = 'Activo creado.';
+        } else {
+            if (!$asset) throw new RuntimeException('No se encontró el activo.');
+            $stmt = $conn->prepare('UPDATE assets SET departamento_id = :departamento, parent_asset_id = :padre, code = :codigo, name = :nombre, asset_type = :tipo, location = :ubicacion, manufacturer = :fabricante, model = :modelo, serial_number = :serie, installed_at = :alta, notes = :notas WHERE id = :id');
+            $stmt->execute($datos + ['id' => $assetId]);
+            $_SESSION['task_flash'] = 'Activo actualizado.';
+        }
+        $redirigir();
+    }
+
+    if (in_array($accion, ['crear_servicio', 'actualizar_servicio', 'cambiar_estado_servicio'], true)) {
+        $serviceId = $int('service_plan_id');
+        $service = null;
+        if ($serviceId) {
+            $stmt = $conn->prepare('SELECT sp.*, a.empresa_id FROM service_plans sp INNER JOIN assets a ON a.id = sp.asset_id WHERE sp.id = :id LIMIT 1');
+            $stmt->execute(['id' => $serviceId]);
+            $service = $stmt->fetch() ?: null;
+            if (!$service || !$empresaPermitida((int) $service['empresa_id'])) throw new RuntimeException('No tienes acceso a ese servicio.');
+        }
+        $assetId = $service ? (int) $service['asset_id'] : $int('asset_id');
+        $stmt = $conn->prepare('SELECT id, empresa_id, active FROM assets WHERE id = :id LIMIT 1');
+        $stmt->execute(['id' => $assetId]);
+        $assetServicio = $stmt->fetch();
+        if (!$assetServicio || !$assetServicio['active'] || !$empresaPermitida((int) $assetServicio['empresa_id'])) throw new RuntimeException('Selecciona un activo disponible de una empresa autorizada.');
+        $empresaId = (int) $assetServicio['empresa_id'];
+        $boardId = $service ? (int) $service['board_id'] : $int('board_id');
+        $boardServicio = $tablero($boardId);
+        if (!$boardServicio || $boardServicio['nivel'] === 'lector' || (int) $boardServicio['empresa_id'] !== $empresaId) throw new RuntimeException('El servicio debe usar una pizarra editable de la misma empresa del activo.');
+        $stmt = $conn->prepare("SELECT id FROM task_lists WHERE board_id = :board AND LOWER(TRIM(nombre)) = 'plan' LIMIT 1");
+        $stmt->execute(['board' => $boardId]);
+        if (!$stmt->fetchColumn()) throw new RuntimeException('La pizarra seleccionada no tiene la columna Plan necesaria para los servicios.');
+        if ($accion === 'cambiar_estado_servicio') {
+            $activo = (int) ($_POST['active'] ?? 0) === 1;
+            $stmt = $conn->prepare('UPDATE service_plans SET active = :active WHERE id = :id');
+            $stmt->execute(['active' => $activo ? 1 : 0, 'id' => $serviceId]);
+            $_SESSION['task_flash'] = $activo ? 'Servicio reactivado.' : 'Servicio pausado; se conserva el historial.';
+            $redirigir();
+        }
+        $titulo = trim((string) ($_POST['title'] ?? ''));
+        $descripcion = trim((string) ($_POST['description'] ?? ''));
+        $frecuencia = filter_var($_POST['frequency_value'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 365]]);
+        $unidad = (string) ($_POST['frequency_unit'] ?? 'months');
+        $aviso = filter_var($_POST['notice_days'] ?? 30, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 365]]);
+        $vencimiento = trim((string) ($_POST['next_due_at'] ?? ''));
+        $tipoEjecucion = (string) ($_POST['execution_type'] ?? 'internal');
+        $proveedor = trim((string) ($_POST['provider_name'] ?? ''));
+        $responsableId = $int('assigned_user_id');
+        $prioridad = (string) ($_POST['priority'] ?? 'medium');
+        if ($titulo === '' || mb_strlen($titulo) > 180 || mb_strlen($descripcion) > 5000 || $frecuencia === false || $aviso === false || !in_array($unidad, ['days', 'weeks', 'months', 'years'], true) || !$fechaLimiteValida($vencimiento) || !in_array($tipoEjecucion, ['internal', 'external'], true) || !in_array($prioridad, ['low', 'medium', 'high'], true) || mb_strlen($proveedor) > 180) throw new RuntimeException('Revisa los datos y la periodicidad del servicio.');
+        if ($tipoEjecucion === 'external' && $proveedor === '') throw new RuntimeException('Indica el proveedor que realizará el servicio externo.');
+        if ($accion === 'actualizar_servicio' && $service && $vencimiento !== $service['next_due_at']) {
+            $stmt = $conn->prepare('SELECT t.completed_at, t.end_task, l.nombre AS list_name
+                FROM service_plan_occurrences o LEFT JOIN tasks t ON t.id = o.task_id
+                LEFT JOIN task_lists l ON l.id = t.list_id
+                WHERE o.service_plan_id = :service AND o.scheduled_for = :due LIMIT 1');
+            $stmt->execute(['service' => $serviceId, 'due' => $service['next_due_at']]);
+            $ocurrenciaActual = $stmt->fetch();
+            if ($ocurrenciaActual && empty($ocurrenciaActual['completed_at']) && !(bool) $ocurrenciaActual['end_task']
+                && !in_array(mb_strtolower(trim((string) $ocurrenciaActual['list_name'])), ['hecho', 'hecha', 'completado', 'completada', 'finalizado', 'finalizada', 'done'], true)) {
+                throw new RuntimeException('Completa primero la tarea de servicio pendiente antes de cambiar su fecha programada.');
+            }
+        }
+        if ($responsableId) {
+            $stmt = $conn->prepare('SELECT 1 FROM usuario_empresa WHERE user_id = :user AND empresa_id = :empresa');
+            $stmt->execute(['user' => $responsableId, 'empresa' => $empresaId]);
+            if (!$stmt->fetchColumn()) throw new RuntimeException('El usuario responsable debe pertenecer a la empresa del activo.');
+        }
+        $datos = ['title' => $titulo, 'description' => $descripcion ?: null, 'frequency' => $frecuencia, 'unit' => $unidad, 'notice' => $aviso, 'due' => $vencimiento, 'execution' => $tipoEjecucion, 'provider' => $tipoEjecucion === 'external' ? $proveedor : null, 'assignee' => $responsableId ?: null, 'priority' => $prioridad];
+        if ($accion === 'crear_servicio') {
+            $stmt = $conn->prepare('INSERT INTO service_plans (asset_id, board_id, title, description, frequency_value, frequency_unit, notice_days, next_due_at, execution_type, provider_name, assigned_user_id, priority, created_by) VALUES (:asset, :board, :title, :description, :frequency, :unit, :notice, :due, :execution, :provider, :assignee, :priority, :creator)');
+            $stmt->execute(['asset' => $assetId, 'board' => $boardId] + $datos + ['creator' => $usuarioId]);
+            $_SESSION['task_flash'] = 'Servicio planificado creado.';
+        } else {
+            if (!$service) throw new RuntimeException('No se encontró el servicio.');
+            $stmt = $conn->prepare('UPDATE service_plans SET title = :title, description = :description, frequency_value = :frequency, frequency_unit = :unit, notice_days = :notice, next_due_at = :due, execution_type = :execution, provider_name = :provider, assigned_user_id = :assignee, priority = :priority WHERE id = :id');
+            $stmt->execute($datos + ['id' => $serviceId]);
+            $_SESSION['task_flash'] = 'Servicio planificado actualizado.';
         }
         $redirigir();
     }
@@ -529,8 +822,16 @@ try {
         $empresaId = $int('empresa_id');
         $nombre = trim((string) ($_POST['nombre'] ?? ''));
         if (!$empresaPermitida($empresaId) || $nombre === '' || mb_strlen($nombre) > 120) throw new RuntimeException('Revisa la empresa y el nombre del departamento.');
-        $stmt = $conn->prepare('INSERT INTO departamentos (empresa_id, nombre) VALUES (:empresa, :nombre)');
-        $stmt->execute(['empresa' => $empresaId, 'nombre' => $nombre]);
+        $responsableId = $int('responsible_user_id');
+        if ($responsableId > 0) {
+            $validarResponsable = $conn->prepare('SELECT 1 FROM usuario_empresa ue
+                INNER JOIN users u ON u.id = ue.user_id
+                WHERE ue.user_id = :usuario AND ue.empresa_id = :empresa AND u.activo = TRUE LIMIT 1');
+            $validarResponsable->execute(['usuario' => $responsableId, 'empresa' => $empresaId]);
+            if (!$validarResponsable->fetchColumn()) throw new RuntimeException('El responsable debe ser un usuario activo de la empresa seleccionada.');
+        }
+        $stmt = $conn->prepare('INSERT INTO departamentos (empresa_id, nombre, responsible_user_id) VALUES (:empresa, :nombre, :responsable)');
+        $stmt->execute(['empresa' => $empresaId, 'nombre' => $nombre, 'responsable' => $responsableId > 0 ? $responsableId : null]);
         $_SESSION['task_flash'] = 'Departamento creado.';
         $redirigir();
     }
@@ -601,10 +902,18 @@ try {
         $stmt = $conn->prepare('INSERT INTO task_boards (empresa_id, departamento_id, nombre, created_by) VALUES (:empresa, :departamento, :nombre, :creador)');
         $stmt->execute(['empresa' => $empresaId, 'departamento' => $departamentoId ?: null, 'nombre' => $nombre, 'creador' => $usuarioId]);
         $boardId = (int) $conn->lastInsertId();
+        $coloresIniciales = $conn->query("SELECT priority, border_color FROM task_color_palette WHERE card_type = 'task'")->fetchAll(PDO::FETCH_KEY_PAIR);
+        $inicializarColores = $conn->prepare('UPDATE task_boards SET priority_low_color = :low, priority_medium_color = :medium, priority_high_color = :high WHERE id = :board');
+        $inicializarColores->execute([
+            'low' => $coloresIniciales['low'] ?? '#70a58a',
+            'medium' => $coloresIniciales['medium'] ?? '#e5b64f',
+            'high' => $coloresIniciales['high'] ?? '#d76c62',
+            'board' => $boardId,
+        ]);
         $member = $conn->prepare("INSERT INTO task_board_members (board_id, user_id, access_level) VALUES (:board, :user, 'gestor')");
         $member->execute(['board' => $boardId, 'user' => $usuarioId]);
         $list = $conn->prepare('INSERT INTO task_lists (board_id, nombre, position) VALUES (:board, :nombre, :position)');
-        foreach (['Idea', 'Plan', 'Pendiente', 'En curso', 'Hecho'] as $position => $listName) $list->execute(['board' => $boardId, 'nombre' => $listName, 'position' => $position]);
+        foreach (['Idea', 'Plan', 'Pendiente', 'En curso', 'Hecho', 'Seguimiento'] as $position => $listName) $list->execute(['board' => $boardId, 'nombre' => $listName, 'position' => $position]);
         $conn->commit();
         $_SESSION['task_flash'] = 'Pizarra creada con sus cinco columnas iniciales.';
         $redirigir($boardId);
@@ -674,16 +983,36 @@ try {
         }
 
         if ($accion === 'actualizar_colores_prioridad') {
-            if (!$esAdmin && $nivel !== 'gestor') throw new RuntimeException('Solo la persona gestora puede cambiar los colores de prioridad.');
-            $colores = [];
-            foreach (['low', 'medium', 'high'] as $priority) {
-                $color = $_POST['priority_' . $priority . '_color'] ?? '';
-                if (!is_string($color) || !preg_match('/^#[0-9a-fA-F]{6}$/', $color)) throw new RuntimeException('Selecciona un color válido para cada prioridad.');
-                $colores[$priority] = strtolower($color);
+            if (!$esAdmin) throw new RuntimeException('Solo el administrador puede cambiar la paleta común.');
+            $colores = $_POST['card_colors'] ?? null;
+            if (!is_array($colores)) throw new RuntimeException('Selecciona los colores de las tarjetas.');
+            $filasColores = [];
+            foreach (['task', 'plan', 'service', 'corrective', 'project'] as $tipoTarjeta) {
+                foreach (['low', 'medium', 'high'] as $priority) {
+                    $fondo = $colores[$tipoTarjeta][$priority]['background'] ?? null;
+                    $borde = $colores[$tipoTarjeta][$priority]['border'] ?? null;
+                    if (!is_string($fondo) || !preg_match('/^#[0-9a-fA-F]{6}$/', $fondo)
+                        || !is_string($borde) || !preg_match('/^#[0-9a-fA-F]{6}$/', $borde)) {
+                        throw new RuntimeException('Selecciona un color válido para cada fondo y borde.');
+                    }
+                    $filasColores[] = [$tipoTarjeta, $priority, strtolower($fondo), strtolower($borde)];
+                }
             }
-            $stmt = $conn->prepare('UPDATE task_boards SET priority_low_color = :low, priority_medium_color = :medium, priority_high_color = :high WHERE id = :board');
-            $stmt->execute(['low' => $colores['low'], 'medium' => $colores['medium'], 'high' => $colores['high'], 'board' => $boardId]);
-            $_SESSION['task_flash'] = 'Colores de prioridad guardados.';
+            $conn->beginTransaction();
+            try {
+                $guardarColor = $conn->prepare('INSERT INTO task_color_palette (card_type, priority, background_color, border_color) VALUES (:type, :priority, :background, :border) ON DUPLICATE KEY UPDATE background_color = VALUES(background_color), border_color = VALUES(border_color)');
+                foreach ($filasColores as [$tipoTarjeta, $priority, $fondo, $borde]) {
+                    $guardarColor->execute(['type' => $tipoTarjeta, 'priority' => $priority, 'background' => $fondo, 'border' => $borde]);
+                }
+                $coloresTareas = $colores['task'];
+                $stmt = $conn->prepare('UPDATE task_boards SET priority_low_color = :low, priority_medium_color = :medium, priority_high_color = :high');
+                $stmt->execute(['low' => strtolower($coloresTareas['low']['border']), 'medium' => strtolower($coloresTareas['medium']['border']), 'high' => strtolower($coloresTareas['high']['border'])]);
+                $conn->commit();
+            } catch (Throwable $errorColores) {
+                if ($conn->inTransaction()) $conn->rollBack();
+                throw $errorColores;
+            }
+            $_SESSION['task_flash'] = 'Colores de las tarjetas guardados.';
             $redirigir($boardId);
         }
 
@@ -873,10 +1202,18 @@ try {
             $redirigir($boardDestinoId);
         }
         if ($accion === 'archivar_tarea') {
+            $stmt = $conn->prepare('SELECT service_plan_id, completed_at, end_task FROM tasks WHERE id = :task');
+            $stmt->execute(['task' => $taskId]);
+            $servicioAsociado = $stmt->fetch();
+            if ($servicioAsociado && $servicioAsociado['service_plan_id'] && empty($servicioAsociado['completed_at']) && !(bool) $servicioAsociado['end_task']) {
+                throw new RuntimeException('Completa primero el servicio moviendo su tarea a Hecho; después podrás archivarla.');
+            }
             $stmt = $conn->prepare('UPDATE tasks SET archived_at = NOW() WHERE id = :task'); $stmt->execute(['task' => $taskId]);
             $_SESSION['task_flash'] = ($_POST['return_view'] ?? '') === 'proyectos'
                 ? 'Tarea archivada; ya no aparece en las pizarras activas y permanece tachada en los proyectos activos.'
-                : 'Tarea eliminada del tablero.';
+                : ((($_POST['return_view'] ?? '') === 'servicios')
+                    ? 'Intervención archivada; se conserva en el historial del activo.'
+                    : 'Tarea eliminada del tablero.');
             $redirigir($boardId);
         }
         if ($accion === 'actualizar_tarea') {

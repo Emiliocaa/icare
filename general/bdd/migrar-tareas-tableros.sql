@@ -7,12 +7,16 @@ CREATE TABLE IF NOT EXISTS departamentos (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     empresa_id INT UNSIGNED NOT NULL,
     nombre VARCHAR(120) NOT NULL,
+    responsible_user_id INT UNSIGNED NULL,
     activo BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_departamentos_empresa_nombre (empresa_id, nombre),
     INDEX idx_departamentos_empresa_activo (empresa_id, activo),
+    INDEX idx_departamentos_responsible_user_id (responsible_user_id),
     CONSTRAINT fk_departamentos_empresa FOREIGN KEY (empresa_id)
-        REFERENCES empresas(id) ON DELETE CASCADE
+        REFERENCES empresas(id) ON DELETE CASCADE,
+    CONSTRAINT fk_departamentos_responsible_user FOREIGN KEY (responsible_user_id)
+        REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT COLLATE=utf8mb4_unicode_ci CHARSET=utf8mb4;
 
 ALTER TABLE usuario_empresa
